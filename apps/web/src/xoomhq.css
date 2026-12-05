@@ -1,0 +1,24 @@
+:root,
+[data-theme="dark"] {
+  --background: #06070b;
+  --foreground: #f0f3f9;
+  --card: #0d1018;
+  --popover: #141823;
+  --sidebar: #0d1018;
+  --sidebar-border: #1e2433;
+  --primary: #2fd4ee;
+  --primary-foreground: #06222a;
+  --ring: #2fd4ee;
+}
+
+[data-theme="light"] {
+  --background: #f6f7f9;
+  --foreground: #0a0c12;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --sidebar: #eef1f5;
+  --sidebar-border: #e3e7ee;
+  --primary: #087b96;
+  --primary-foreground: #ffffff;
+  --ring: #087b96;
+}

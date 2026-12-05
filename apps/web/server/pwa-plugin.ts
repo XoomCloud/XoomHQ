@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { isBuildId } from "@rakazo/contracts/client-build";
-import { webDarkTokens } from "@rakazo/ui-tokens";
 import type { Plugin, Rolldown } from "vite";
+import { webBrand } from "../src/brand.js";
 import { CACHE_PREFIX } from "../src/pwa/service-worker.js";
 
 const SERVICE_WORKER_FILE = "sw.js";
@@ -11,20 +11,20 @@ const CACHE_PLACEHOLDER = "__RAKAZO_SW_CACHE__";
 
 export function webManifest() {
   const icons = [192, 512].map((size) => ({
-    src: `/icon-${size}.png`,
+    src: `/xoomhq/icon-${size}.png`,
     sizes: `${size}x${size}`,
     type: "image/png",
   }));
   return {
     id: "/",
-    name: "Rakazo",
-    short_name: "Rakazo",
+    name: webBrand.name,
+    short_name: webBrand.name,
     description: "Your team of always-on agents.",
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: webDarkTokens.background,
-    theme_color: webDarkTokens.background,
+    background_color: webBrand.darkBackground,
+    theme_color: webBrand.darkBackground,
     // The icons are full-bleed, so the same art also works under a launcher mask.
     icons: [
       ...icons.map((icon) => ({ ...icon, purpose: "any" })),

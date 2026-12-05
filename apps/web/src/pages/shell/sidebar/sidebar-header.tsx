@@ -3,6 +3,7 @@ import type { Bot } from "@rakazo/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
 import { Bell, PanelLeft, PanelLeftClose, Plus, Search } from "lucide-react";
 import { IconTooltip } from "../../../components/IconTooltip";
+import { WebWordmark } from "../../../components/WebWordmark";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
 import { useAppRail } from "../app-rail";
@@ -86,6 +87,7 @@ export function SidebarHeader({
         {hasWindowChrome ? <WindowChrome className={rail ? "md:hidden" : undefined} /> : null}
         {toggle}
       </div>
+      {!mini && !desktopBridge() ? <WebWordmark size="sidebar" /> : null}
       {/* Fits beside the macOS window controls at the narrowest sidebar width. */}
       <div className={`relative flex items-center gap-1 ${mini ? "flex-col" : ""}`}>
         {onSearch && !mini ? (

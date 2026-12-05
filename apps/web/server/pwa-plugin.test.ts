@@ -1,6 +1,6 @@
-import { webDarkTokens } from "@rakazo/ui-tokens";
 import type { Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
+import { webBrand } from "../src/brand.js";
 import { injectShell, shellFiles, webManifest } from "./pwa-plugin.js";
 
 function chunk(fileName: string, imports: string[], css: string[] = [], isEntry = false) {
@@ -43,16 +43,24 @@ describe("PWA build", () => {
     expect(() => injectShell("install(self)", [], "20261023113220")).toThrow();
   });
 
-  it("takes the manifest colors from the shared tokens", () => {
+  it("uses the fork's web identity for its installed PWA", () => {
     const manifest = webManifest();
     expect(manifest).toMatchObject({
       id: "/",
       scope: "/",
       start_url: "/",
       display: "standalone",
-      background_color: webDarkTokens.background,
-      theme_color: webDarkTokens.background,
+      name: webBrand.name,
+      short_name: webBrand.name,
+      background_color: webBrand.darkBackground,
+      theme_color: webBrand.darkBackground,
     });
     expect(manifest.icons.filter((icon) => icon.purpose === "maskable")).toHaveLength(2);
+    expect(manifest.icons.map((icon) => icon.src)).toEqual([
+      "/xoomhq/icon-192.png",
+      "/xoomhq/icon-512.png",
+      "/xoomhq/icon-192.png",
+      "/xoomhq/icon-512.png",
+    ]);
   });
 });
