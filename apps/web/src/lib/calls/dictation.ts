@@ -58,6 +58,17 @@ export function webSpeechAvailable(): boolean {
   return Boolean(speechRecognitionCtor());
 }
 
+/** The composer can dictate through native speech or a provider that accepts browser audio. */
+export function dictationAvailable(transcribe: boolean): boolean {
+  return (
+    webSpeechAvailable() ||
+    (transcribe &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.mediaDevices?.getUserMedia === "function" &&
+      typeof MediaRecorder === "function")
+  );
+}
+
 /**
  * Electron exposes webkitSpeechRecognition without a speech-service key, so
  * recognition fails with `network`. Don't treat that API as available there.
