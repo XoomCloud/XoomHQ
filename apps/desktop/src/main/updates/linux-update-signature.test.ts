@@ -14,6 +14,8 @@ import {
   verifyLinuxUpdate,
 } from "./linux-update-signature.js";
 
+vi.mock("../system/monitoring.js", () => ({ reportDesktopError: vi.fn() }));
+
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
 const dirs: string[] = [];
 
@@ -105,7 +107,7 @@ describe("fetchLinuxUpdateSignature", () => {
       "signature\n",
     );
     expect(fetchUrl).toHaveBeenCalledWith(
-      "https://github.com/elie222/rakazo/releases/download/v1.2.3/Rakazo-1.2.3.AppImage.sig",
+      "https://github.com/XoomCloud/XoomHQ/releases/download/v1.2.3/Rakazo-1.2.3.AppImage.sig",
       expect.any(AbortSignal),
     );
   });
