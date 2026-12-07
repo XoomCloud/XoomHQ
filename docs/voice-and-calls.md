@@ -29,6 +29,9 @@ Voice settings apply to every [space](./spaces.md). A space can customize them i
 
 ## Talk instead of typing
 
+On web, allow microphone access when prompted. Dictation uses browser speech recognition or a connected
+provider that supports transcription. Serve the web app over HTTPS or localhost for microphone access.
+
 On web and desktop, hold the microphone in the composer and speak; release to send. Slide up to
 lock recording so you don't have to keep holding.
 

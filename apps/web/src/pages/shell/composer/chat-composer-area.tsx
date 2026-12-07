@@ -33,7 +33,7 @@ export function ChatComposerArea({
   sendColors,
   modelPicker,
   onBotSaved,
-  phoneCallsEnabled,
+  dictationEnabled,
   dictationTranscribe,
   artifactTarget,
   mentionTargets,
@@ -62,7 +62,7 @@ export function ChatComposerArea({
     "bot" | "disabled" | "onSaved" | "onConnect"
   > | null;
   onBotSaved: (bot: Bot) => void;
-  phoneCallsEnabled: boolean;
+  dictationEnabled: boolean;
   dictationTranscribe: boolean | undefined;
   artifactTarget: ArtifactTarget;
   mentionTargets: ComposerProps["mentionTargets"];
@@ -140,7 +140,7 @@ export function ChatComposerArea({
         onRemoveAttachment={composer.removeAttachment}
         onSend={composer.sendMessage}
         onStop={composer.stopRun}
-        phoneCallsEnabled={phoneCallsEnabled}
+        dictationEnabled={dictationEnabled}
         dictationTranscribe={dictationTranscribe}
         artifactTarget={artifactTarget}
         replyTarget={replyTarget}
