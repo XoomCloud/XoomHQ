@@ -726,6 +726,8 @@ model Organization {
   billing      BillingAccount?
   modelCredits ModelCreditAccount?
   modelConnections OrganizationModelConnection[]
+  defaultModelConnectionId String?
+  defaultModelConnection OrganizationModelConnection? @relation("OrganizationDefaultModel", fields: [defaultModelConnectionId], references: [id], onDelete: SetNull)
   computerAllowanceGrants ComputerAllowanceGrant[]
   mediaCharges MediaCharge[]
   referralCode ReferralCode?
@@ -753,6 +755,7 @@ model OrganizationModelConnection {
   secretId       String
   ciphertext     String
   supportsImages Boolean      @default(false)
+  defaultFor     Organization[] @relation("OrganizationDefaultModel")
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, createdAt])

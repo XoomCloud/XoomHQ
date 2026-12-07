@@ -170,6 +170,32 @@ export async function memberOrganizationMainModel(
   return null;
 }
 
+/** The default applies only to full organization members with access to this Space. */
+export async function defaultOrganizationMainModel(
+  prisma: PrismaClient,
+  scope: { userId: string; spaceId: string },
+): Promise<MemberMainModel | null> {
+  const connection = await runAsSystem(
+    "read the organization default model for a Space member",
+    () =>
+      prisma.organizationModelConnection.findFirst({
+        where: {
+          ...organizationModelConnectionIn(scope),
+          defaultFor: { some: { spaces: { some: { id: scope.spaceId } } } },
+        },
+        select: { id: true, provider: true, modelId: true },
+      }),
+  );
+  return connection
+    ? {
+        provider: connection.provider,
+        modelId: connection.modelId,
+        credential: null,
+        organizationConnectionId: connection.id,
+      }
+    : null;
+}
+
 /** The member's main model and the connection that serves it, resolved as validation does. */
 export async function resolveMemberMainModel(
   deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
@@ -178,7 +204,7 @@ export async function resolveMemberMainModel(
   const organization = await memberOrganizationMainModel(deps.prisma, scope);
   if (organization) return organization;
   const { primary } = await appliedModelRole(deps.prisma, scope, "main");
-  if (!primary) return null;
+  if (!primary) return defaultOrganizationMainModel(deps.prisma, scope);
   const credential = primary.creditOfferingId
     ? null
     : await findConnectedModelCredential(

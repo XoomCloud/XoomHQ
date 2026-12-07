@@ -37,7 +37,14 @@ export function organizationModelConnectionIn(scope: Scope, selectedId?: string)
                 some: {
                   userId: scope.userId,
                   member: { role: { not: GUEST_ROLE } },
-                  ...(selectedId ? { organizationModelConnectionId: selectedId } : {}),
+                  ...(selectedId
+                    ? {
+                        OR: [
+                          { organizationModelConnectionId: selectedId },
+                          { space: { organization: { defaultModelConnectionId: selectedId } } },
+                        ],
+                      }
+                    : {}),
                 },
               },
             },

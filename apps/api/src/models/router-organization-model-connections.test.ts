@@ -21,11 +21,14 @@ function setup(role = "owner") {
   });
   const member = { findFirst: vi.fn().mockResolvedValue(role === "guest" ? null : { role }) };
   const deleteMany = vi.fn().mockResolvedValue({ count: 0 });
+  const findFirst = vi.fn().mockResolvedValue(null);
+  const update = vi.fn().mockResolvedValue({});
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([]),
     space: { findUnique: vi.fn().mockResolvedValue({ organizationId: "organization-one" }) },
     member,
-    organizationModelConnection: { create, deleteMany },
+    organization: { update },
+    organizationModelConnection: { create, deleteMany, findFirst },
   };
   const modelConnectionFetch = vi.fn<typeof fetch>().mockResolvedValue(new Response("{}"));
   const deps = {
@@ -45,7 +48,17 @@ function setup(role = "owner") {
       }),
       { prefix: "/rpc", context: { actor: owner } },
     );
-  return { request, create, deleteMany, member, lock: tx.$queryRaw, secrets, modelConnectionFetch };
+  return {
+    request,
+    create,
+    deleteMany,
+    findFirst,
+    update,
+    member,
+    lock: tx.$queryRaw,
+    secrets,
+    modelConnectionFetch,
+  };
 }
 
 it("seals an organization's model key and returns only its connection metadata", async () => {
@@ -93,4 +106,32 @@ it("rechecks management permission before saving a verified key", async () => {
 
   expect((await request("create", input)).status).toBe(403);
   expect(create).not.toHaveBeenCalled();
+});
+
+it("sets and clears the organization's default from the organization's connection list", async () => {
+  const { request, findFirst, update } = setup("admin");
+  findFirst.mockResolvedValue({ id: "connection-one" });
+  expect((await request("setDefault", { id: "connection-one" })).status).toBe(200);
+  expect(findFirst).toHaveBeenCalledWith({
+    where: { organizationId: "organization-one", id: "connection-one" },
+    select: { id: true },
+  });
+  expect(update).toHaveBeenLastCalledWith({
+    where: { id: "organization-one" },
+    data: { defaultModelConnectionId: "connection-one" },
+  });
+  expect((await request("setDefault", { id: null })).status).toBe(200);
+  expect(update).toHaveBeenLastCalledWith({
+    where: { id: "organization-one" },
+    data: { defaultModelConnectionId: null },
+  });
+});
+
+it("rejects an outside connection and rejects a non-admin setting the default", async () => {
+  const admin = setup("admin");
+  expect((await admin.request("setDefault", { id: "foreign-connection" })).status).toBe(404);
+  expect(admin.update).not.toHaveBeenCalled();
+  const member = setup("member");
+  expect((await member.request("setDefault", { id: null })).status).toBe(403);
+  expect(member.update).not.toHaveBeenCalled();
 });

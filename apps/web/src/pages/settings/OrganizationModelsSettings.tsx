@@ -29,6 +29,7 @@ import { errorText } from "../../lib/query/user-error";
 
 type Change =
   | { kind: "remove"; id: string }
+  | { kind: "default"; id: string | null }
   | { kind: "create"; input: OrganizationModelConnectInput };
 
 /** The organization's shared model keys, which its members can pick as a Space's main model. */
@@ -46,6 +47,7 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
     save: async (change: Change, rpc) => {
       const actions = rpc.models.organizationConnections;
       if (change.kind === "remove") await actions.remove({ id: change.id });
+      else if (change.kind === "default") await actions.setDefault({ id: change.id });
       else await actions.create(change.input);
     },
     stale: [procedures.available.key(), queries.me.key()],
@@ -78,6 +80,9 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
             <li key={entry.id} className="flex min-h-[52px] items-center gap-2.5 py-2 ps-3 pe-2">
               <span className="min-w-0 flex-1 truncate text-body-lg text-foreground">
                 {entry.label}
+                {entry.id === read.data?.defaultId ? (
+                  <span className="ms-2 text-body-sm text-muted-foreground">{t`Default`}</span>
+                ) : null}
               </span>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -94,6 +99,16 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
                   <MoreHorizontal />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() =>
+                      save.run({
+                        kind: "default",
+                        id: entry.id === read.data?.defaultId ? null : entry.id,
+                      })
+                    }
+                  >
+                    {entry.id === read.data?.defaultId ? t`Clear default` : t`Set as default`}
+                  </DropdownMenuItem>
                   <DropdownMenuItem variant="destructive" onClick={() => setRemoving(entry)}>
                     {t`Remove`}
                   </DropdownMenuItem>
