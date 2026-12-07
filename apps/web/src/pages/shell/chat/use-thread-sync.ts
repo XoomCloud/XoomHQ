@@ -73,6 +73,7 @@ export function useThreadSync({
   thread,
   computerState,
   seed,
+  conversationThreadId,
   active,
   inGroup,
   groupId,
@@ -92,6 +93,7 @@ export function useThreadSync({
   thread: ThreadState;
   computerState: ComputerState;
   seed: AppBootstrap | undefined;
+  conversationThreadId?: string;
   active: Bot | undefined;
   inGroup: boolean;
   groupId: string | undefined;
@@ -172,7 +174,7 @@ export function useThreadSync({
    * Each chat's last snapshot, so reopening it paints at once. The live load and
    * subscription still run and replace it, so it is only ever a first frame.
    */
-  function cachedThreadKey(target: { botId: string } | { groupId: string }) {
+  function cachedThreadKey(target: { botId: string; threadId?: string } | { groupId: string }) {
     return queries.threads.get.queryKey({ input: target });
   }
 
@@ -388,11 +390,11 @@ export function useThreadSync({
     showCachedComputer(active.id);
     expandedHistoryThread.current = null;
     historyEpoch.current += 1;
-    const threadKey = cachedThreadKey({ botId: active.id });
+    const threadKey = cachedThreadKey({ botId: active.id, threadId: conversationThreadId });
     const cachedThread = pendingJump
       ? undefined
       : (queryClient.getQueryData(threadKey) ??
-        (seed?.thread?.botId === active.id ? seed.thread : undefined));
+        (!conversationThreadId && seed?.thread?.botId === active.id ? seed.thread : undefined));
     if (
       cachedThread &&
       snapshotRef.current?.botId !== active.id &&
@@ -411,7 +413,7 @@ export function useThreadSync({
         const primed = bootstrappedThread.current;
         bootstrappedThread.current = null;
         // Pending search jumps load the around-page separately; avoid replacing it with latest.
-        return primed?.botId === active.id
+        return !conversationThreadId && primed?.botId === active.id
           ? primed
           : pendingJump
             ? rpc.threads.get({ botId: active.id }, { signal: abort.signal })
@@ -461,7 +463,11 @@ export function useThreadSync({
           if (blocks.some((block) => block.kind === "child_bot")) {
             void sidebarRefresh.invalidate().catch(() => undefined);
           }
-          if (messageUnreadFor(event.payload, meId)) markBotReadIfVisible(active.id);
+          if (messageUnreadFor(event.payload, meId)) {
+            if (conversationThreadId)
+              void bestEffort("mark thread read", rpc.threads.markRead({ botId: active.id }));
+            else markBotReadIfVisible(active.id);
+          }
         }
         if (needsThreadSnapshotAfterEvent(event) || event.type === "skill.teaching.stopped") {
           // waiting_input: reconcile ask cards if a stale post-send refresh raced SSE.
@@ -488,9 +494,14 @@ export function useThreadSync({
       abort.abort();
       webLogoAvatarActivity.resetSource(avatarSource);
       const left = snapshotRef.current;
-      if (left?.botId === active.id && !left.groupId) queryClient.setQueryData(threadKey, left);
+      if (
+        left?.botId === active.id &&
+        !left.groupId &&
+        (!conversationThreadId || left.threadId === conversationThreadId)
+      )
+        queryClient.setQueryData(threadKey, left);
     };
-  }, [active?.id, markBotReadIfVisible, notifyBrowserForEvent, meId]);
+  }, [active?.id, conversationThreadId, markBotReadIfVisible, notifyBrowserForEvent, meId]);
 
   useEffect(() => {
     if (!groupId || !activeGroup) return;

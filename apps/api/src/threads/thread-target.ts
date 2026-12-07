@@ -73,6 +73,7 @@ export type ThreadTarget =
       botId: string;
       threadId: string;
       bot: Awaited<ReturnType<ReturnType<typeof createRepos>["getBot"]>>;
+      conversationTitle?: string;
     }
   | {
       kind: "group";
@@ -400,19 +401,32 @@ export function sendTargetBotIds(
 export async function resolveThreadTarget(
   prisma: PrismaClient,
   actor: Actor,
-  input: { botId?: string; groupId?: string },
+  input: { botId?: string; groupId?: string; threadId?: string },
   options: { includeArchived?: boolean } = {},
 ): Promise<ThreadTarget> {
   const repos = createRepos(prisma);
   const groupRepos = createGroupRepos(prisma);
   if (input.botId) {
     const bot = await repos.getBot(actor, input.botId, options);
-    if (!bot.thread) throw new IsolationError();
+    if (!input.threadId) {
+      if (!bot.thread) throw new IsolationError();
+      return { kind: "bot", botId: bot.id, threadId: bot.thread.id, bot };
+    }
+    const thread = await prisma.thread.findFirst({
+      where: {
+        id: input.threadId,
+        conversationBotId: bot.id,
+        spaceId: actor.spaceId,
+      },
+      select: { id: true, conversationTitle: true },
+    });
+    if (!thread) throw new IsolationError();
     return {
       kind: "bot",
       botId: bot.id,
-      threadId: bot.thread.id,
+      threadId: thread.id,
       bot,
+      conversationTitle: thread.conversationTitle ?? undefined,
     };
   }
   if (input.groupId) {

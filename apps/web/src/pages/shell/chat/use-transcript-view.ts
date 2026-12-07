@@ -19,6 +19,7 @@ export function useTranscriptView({
   snapshot,
   inGroup,
   groupId,
+  conversationThreadId,
   active,
   activeGroup,
   bots,
@@ -28,6 +29,7 @@ export function useTranscriptView({
   snapshot: ThreadSnapshot | null;
   inGroup: boolean;
   groupId: string | undefined;
+  conversationThreadId?: string;
   active: Bot | undefined;
   activeGroup: Group | undefined;
   bots: Bot[];
@@ -38,7 +40,8 @@ export function useTranscriptView({
     ? snapshot?.groupId === groupId
       ? snapshot
       : null
-    : snapshot?.botId === active?.id
+    : snapshot?.botId === active?.id &&
+        (!conversationThreadId || snapshot?.threadId === conversationThreadId)
       ? snapshot
       : null;
   const currentRuns = activeThreadRuns(activeSnapshot);
@@ -56,8 +59,11 @@ export function useTranscriptView({
     [activeSnapshot?.messages],
   );
   const artifactTarget = useMemo<ArtifactTarget>(
-    () => (inGroup ? { groupId: groupId ?? "" } : { botId: active?.id ?? "" }),
-    [active?.id, groupId, inGroup],
+    () =>
+      inGroup
+        ? { groupId: groupId ?? "" }
+        : { botId: active?.id ?? "", threadId: conversationThreadId },
+    [active?.id, conversationThreadId, groupId, inGroup],
   );
   const transcriptMembers = activeSnapshot?.members ?? activeGroup?.members;
   const resolveBot = useCallback(

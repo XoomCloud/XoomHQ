@@ -10,6 +10,7 @@ import { IconTooltip } from "../../../components/IconTooltip";
 import { InviteDialog } from "../../../components/spaces/InviteDialog";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
+import { BotThreads } from "./bot-threads";
 
 const MeetingsDialog = lazy(() => import("../meetings/meetings-dialog"));
 
@@ -20,6 +21,7 @@ export function ChatHeader({
   activeGroup,
   activeSnapshot,
   phoneCallsEnabled,
+  conversationThreadId,
   meetingsEnabled,
   voiceReady,
   inCall,
@@ -33,6 +35,7 @@ export function ChatHeader({
   activeGroup: Group | undefined;
   activeSnapshot: ThreadSnapshot | null;
   phoneCallsEnabled: boolean;
+  conversationThreadId?: string;
   meetingsEnabled?: boolean;
   /** False while the voice status loads or no voice is connected; the button then opens voice settings. */
   voiceReady: boolean;
@@ -91,7 +94,7 @@ export function ChatHeader({
             <span className="block truncate text-body-lg font-medium text-foreground" dir="auto">
               {inGroup
                 ? (activeGroup?.name ?? activeSnapshot?.groupName ?? t`Group`)
-                : active?.name}
+                : (activeSnapshot?.conversationTitle ?? active?.name)}
             </span>
           </span>
         </Button>
@@ -99,6 +102,9 @@ export function ChatHeader({
         <div />
       )}
       <div className="flex items-center justify-self-end gap-2">
+        {!inGroup && active ? (
+          <BotThreads botId={active.id} conversationThreadId={conversationThreadId} />
+        ) : null}
         {phoneCallsEnabled && !inGroup && active ? (
           <IconTooltip label={inCall ? t`Open call` : t`Call`}>
             <Button
@@ -115,7 +121,7 @@ export function ChatHeader({
             </Button>
           </IconTooltip>
         ) : null}
-        {meetingsEnabled && !inGroup && active ? (
+        {meetingsEnabled && !conversationThreadId && !inGroup && active ? (
           <MeetingsControl key={active.id} botId={active.id} />
         ) : null}
         {referral && !inGroup && active ? (

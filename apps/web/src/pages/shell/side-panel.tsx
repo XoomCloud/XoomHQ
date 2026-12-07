@@ -56,7 +56,7 @@ export function ShellSidePanel({
   routineEditorProps: ComponentProps<typeof RoutineEditor> | null;
   openBot: (botId: string) => void;
   modelFocusRequest: number;
-  onClearBot: (bot: Bot) => void;
+  onClearBot?: (bot: Bot) => void;
   /** Drops a deleted chat's pending attachments with their previews. */
   discardChatAttachments: (threadKey: string) => void;
   onCoversChat: (covers: boolean) => void;
@@ -182,7 +182,7 @@ export function ShellSidePanel({
                 a.click();
                 URL.revokeObjectURL(url);
               }}
-              onClear={() => onClearBot(active)}
+              onClear={onClearBot ? () => onClearBot(active) : undefined}
             />
           ) : null}
           {panel === "routine" && routineEditorProps ? (

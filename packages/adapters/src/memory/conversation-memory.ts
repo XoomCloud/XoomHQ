@@ -204,9 +204,19 @@ export async function retainRunConversation(
   if (!run?.sourceMessageId) return done;
   const thread = await deps.prisma.thread.findUnique({
     where: { id: run.threadId },
-    select: { botId: true, groupId: true, spaceId: true, historyCompactionGeneration: true },
+    select: {
+      botId: true,
+      conversationBotId: true,
+      groupId: true,
+      spaceId: true,
+      historyCompactionGeneration: true,
+    },
   });
-  if (!thread || thread.spaceId !== run.spaceId || (thread.botId !== run.botId && !thread.groupId))
+  if (
+    !thread ||
+    thread.spaceId !== run.spaceId ||
+    ((thread.botId ?? thread.conversationBotId) !== run.botId && !thread.groupId)
+  )
     return done;
   const inGroup = Boolean(thread.groupId);
   const configured = await deps.memoryProviders.resolve(run.spaceId);

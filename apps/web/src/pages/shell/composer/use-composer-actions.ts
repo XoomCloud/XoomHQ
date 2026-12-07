@@ -75,6 +75,7 @@ export function useComposerActions({
   activeId,
   inGroup,
   groupId,
+  conversationThreadId,
   activeBotId,
   activeGroupId,
   botsRef,
@@ -95,6 +96,7 @@ export function useComposerActions({
   /** The chat's open page, whose card a message sent from it replies to. */
   pageSession: PageSession;
   activeId: string | undefined;
+  conversationThreadId?: string;
   inGroup: boolean;
   groupId: string | undefined;
   activeBotId: RefObject<string | undefined>;
@@ -120,7 +122,7 @@ export function useComposerActions({
   const [replyQuotes, setReplyQuotes] = useState<readonly ArmedQuote[]>(NO_QUOTES);
   const [sending, setSending] = useState(false);
   const [pendingSends, setPendingSends] = useState<PendingSend[]>([]);
-  const activeThreadKey = inGroup ? groupId : activeId;
+  const activeThreadKey = inGroup ? groupId : (conversationThreadId ?? activeId);
   // Reselecting the same chat starts a new selection.
   const chatSelection = useRef({ threadKey: activeThreadKey, inGroup });
   if (
@@ -173,8 +175,8 @@ export function useComposerActions({
   const focusPromptBotIdRef = useRef<string | null>(null);
 
   const activePendingAttachments = useMemo(
-    () => attachmentsForThread(pendingAttachments, inGroup ? groupId : activeId),
-    [activeId, groupId, inGroup, pendingAttachments],
+    () => attachmentsForThread(pendingAttachments, activeThreadKey),
+    [activeThreadKey, pendingAttachments],
   );
   // Keep the armed reply even when its parent leaves the loaded page: the
   // server resolves a paged-out target and degrades a deleted one to a plain
@@ -251,10 +253,13 @@ export function useComposerActions({
       : activeBotId.current === target.botId;
   const queries = useSpaceQueries();
   const retrySave = useSave({
-    save: (target: RetryTarget, client) => client.threads.retry(target),
+    save: (target: RetryTarget) => rpc.threads.retry(target),
     stale: (target) => [
       queries.threads.get.queryKey({
-        input: target.groupId !== undefined ? { groupId: target.groupId } : { botId: target.botId },
+        input:
+          target.groupId !== undefined
+            ? { groupId: target.groupId }
+            : { botId: target.botId, threadId: conversationThreadId },
       }),
     ],
     onSaved: (_, target) => {
@@ -394,7 +399,7 @@ export function useComposerActions({
   );
   const onAttachmentPick = useCallback(
     (files: FileList | readonly File[] | null) => {
-      const threadKey = activeGroupId.current ?? activeBotId.current;
+      const threadKey = activeGroupId.current ?? conversationThreadId ?? activeBotId.current;
       if (!threadKey || !files?.length) return false;
       const ATTACHMENT_MAX_COUNT = attachmentMaxCount(bootstrapMe);
       const existing = attachmentsForThread(pendingAttachments, threadKey);
@@ -431,7 +436,7 @@ export function useComposerActions({
       if (fileInputRef.current) fileInputRef.current.value = "";
       return next.length > 0;
     },
-    [pendingAttachments, bootstrapMe, t],
+    [pendingAttachments, bootstrapMe, conversationThreadId, t],
   );
   useEffect(() => {
     if (!pendingAttachments.length) uploadedSendArtifacts.current.clear();
@@ -466,7 +471,7 @@ export function useComposerActions({
       // a re-pick of the same message still carries the armed one; a reply picked
       // after this point is for the next message.
       const { target: replyAtSend, quotes: quotesAtSend } = armedReply.current;
-      const originThreadKey = initialGroupTarget ?? initialBotTarget;
+      const originThreadKey = initialGroupTarget ?? conversationThreadId ?? initialBotTarget;
       const attachments = attachmentsForThread(pendingAttachments, originThreadKey);
       const plan = resolveComposerSendPlan({
         text: draft,
