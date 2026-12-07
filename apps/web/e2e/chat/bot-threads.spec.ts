@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { activeBotId, captureScreenshot, completeOnboarding, rpc, signup } from "../helpers/helpers";
+import {
+  activeBotId,
+  captureScreenshot,
+  completeOnboarding,
+  rpc,
+  signup,
+} from "../helpers/helpers";
 
 test("a bot's named thread keeps its own transcript across navigation and reload", async ({
   page,
@@ -31,7 +37,9 @@ test("a bot's named thread keeps its own transcript across navigation and reload
 
   await page.getByRole("button", { name: "Threads", exact: true }).click();
   const threads = page.getByRole("dialog", { name: "Threads" });
-  await expect(threads.getByRole("button", { name: "Quarterly planning", exact: true })).toBeVisible();
+  await expect(
+    threads.getByRole("button", { name: "Quarterly planning", exact: true }),
+  ).toBeVisible();
   await captureScreenshot(page, testInfo, "bot-thread-switcher");
   await threads.getByRole("button", { name: "Main chat", exact: true }).click();
   await expect(transcript.getByText("Main chat message", { exact: true })).toBeVisible();

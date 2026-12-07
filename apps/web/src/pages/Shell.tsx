@@ -7,7 +7,7 @@ import { useIsMobile } from "@rakazo/ui-web/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import type { Ref } from "react";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { CallCard } from "../components/call/CallCard";
 import { IncomingCall } from "../components/call/IncomingCall";
@@ -898,7 +898,7 @@ function SpaceShell({
           dialogs={dialogs}
           rpc={rpc}
           bots={bots}
-          activeId={active?.id}
+          activeId={conversationThreadId ? undefined : active?.id}
           activeGroupId={activeGroup?.id}
           alive={alive}
           navigate={navigate}
