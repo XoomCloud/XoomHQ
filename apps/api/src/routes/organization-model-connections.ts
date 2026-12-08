@@ -36,7 +36,7 @@ export function organizationModelConnectionRoutes({ deps, authed, codexCatalog }
           where: membershipKey(actor),
           select: { organizationModelConnectionId: true },
         });
-        const [connections, managed] = membership
+        const [connections, managed, space] = membership
           ? await Promise.all([
               deps.prisma.organizationModelConnection.findMany({
                 where: organizationModelConnectionIn(actor),
@@ -44,10 +44,18 @@ export function organizationModelConnectionRoutes({ deps, authed, codexCatalog }
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
               }),
               managedOrganizationId(deps.prisma, actor),
+              deps.prisma.space.findUnique({
+                where: { id: actor.spaceId },
+                select: { organization: { select: { defaultModelConnectionId: true } } },
+              }),
             ])
-          : ([[], null] as const);
+          : ([[], null, null] as const);
+        const defaultId = space?.organization.defaultModelConnectionId ?? null;
         return {
           connections: [...connections],
+          defaultId: connections.some((connection) => connection.id === defaultId)
+            ? defaultId
+            : null,
           selectedId: membership?.organizationModelConnectionId ?? null,
           canManage: managed !== null,
         };
@@ -83,6 +91,37 @@ export function organizationModelConnectionRoutes({ deps, authed, codexCatalog }
         accountPreferencesChangesScope(actor.userId),
         "preferences",
       );
+      return { ok: true as const };
+    }),
+    setDefault: procedures.setDefault.handler(async ({ context: { actor }, input }) => {
+      const organizationId = await runAsSystem("change the organization default model", () =>
+        deps.prisma.$transaction(
+          async (tx) => {
+            const space = await tx.space.findUnique({
+              where: { id: actor.spaceId },
+              select: { organizationId: true },
+            });
+            if (!space) throw new OrganizationAdminRequiredError();
+            await lockOrganizationMembers(tx, space.organizationId);
+            const id = await managedOrganizationId(tx, actor);
+            if (id !== space.organizationId) throw new OrganizationAdminRequiredError();
+            if (input.id) {
+              const connection = await tx.organizationModelConnection.findFirst({
+                where: { organizationId: id, id: input.id },
+                select: { id: true },
+              });
+              if (!connection) throw new OrganizationModelConnectionNotFoundError();
+            }
+            await tx.organization.update({
+              where: { id },
+              data: { defaultModelConnectionId: input.id },
+            });
+            return id;
+          },
+          { isolationLevel: "ReadCommitted" },
+        ),
+      );
+      await deps.events?.publishOrganizationChange?.(organizationId);
       return { ok: true as const };
     }),
     list: procedures.list.handler(({ context: { actor } }) =>
