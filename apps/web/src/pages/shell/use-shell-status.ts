@@ -1,6 +1,7 @@
 import type { AgentSkillCatalogEntry, VoiceStatus } from "@rakazo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { dictationAvailable } from "../../lib/calls/dictation";
 import type { SpaceQueries } from "../../lib/query/query";
 import { queryClient } from "../../lib/query/query";
 
@@ -25,5 +26,6 @@ export function useShellStatus(queries: SpaceQueries, signedIn: boolean) {
     messagingEnabled: messagingStatus?.enabled ?? false,
     messagingProviders: messagingStatus?.providers ?? NO_PROVIDERS,
     voiceStatus,
+    dictationEnabled: dictationAvailable(voiceStatus?.transcribe === true),
   };
 }

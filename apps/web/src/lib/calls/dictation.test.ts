@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   combineTranscript,
   Dictation,
+  dictationAvailable,
   MAX_ENDPOINT_RECORDING_MS,
   transcriptionLanguage,
   webSpeechAvailable,
@@ -48,6 +49,20 @@ function stubRecorderFallback(fetchMock: ReturnType<typeof vi.fn>) {
     },
   );
 }
+
+describe("composer dictation capability", () => {
+  it("accepts a connected transcription provider when the browser can record", () => {
+    stubRecorderFallback(vi.fn());
+    expect(dictationAvailable(true)).toBe(true);
+    expect(dictationAvailable(false)).toBe(false);
+  });
+
+  it("requires a recorder when there is no native speech support", () => {
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } });
+    vi.stubGlobal("MediaRecorder", undefined);
+    expect(dictationAvailable(true)).toBe(false);
+  });
+});
 
 describe("Dictation recorder fallback", () => {
   it("waits for disclosure without using up the provider request deadline", async () => {
