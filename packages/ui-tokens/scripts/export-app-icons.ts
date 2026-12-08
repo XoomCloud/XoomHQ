@@ -1,41 +1,47 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { ICO_SIZES, writeIco } from "../../../apps/desktop/src/main/page-apps/ico.ts";
 
 const root = new URL("../../../", import.meta.url);
 const path = (name: string) => fileURLToPath(new URL(name, root));
 const sources = "packages/ui-tokens/assets/app-icons";
+const desktopOnly = process.argv.includes("--desktop-only");
 
-const variants = (await readdir(path(sources)))
+const icons = (await readdir(path(sources)))
   .filter((file) => file.endsWith(".png"))
   .map((file) => ({ id: file.slice(0, -4), square: path(`${sources}/${file}`) }));
-const icons = [{ id: "default", square: path("apps/mobile/assets/icon.png") }, ...variants];
 
-// The pre-Tahoe Dock shape: a rounded plate inset from the canvas, with a soft shadow below it.
-const MAC_SIZE = 512;
-const MAC_PLATE = 412;
-const MAC_INSET = (MAC_SIZE - MAC_PLATE) / 2;
-const plateMask = Buffer.from(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${MAC_PLATE}" height="${MAC_PLATE}"><rect width="${MAC_PLATE}" height="${MAC_PLATE}" rx="92" fill="white"/></svg>`,
-);
-const shadow = await sharp(
-  Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${MAC_SIZE}" height="${MAC_SIZE}"><rect x="${MAC_INSET}" y="${MAC_INSET + 6}" width="${MAC_PLATE}" height="${MAC_PLATE}" rx="92" fill="black" fill-opacity="0.45"/></svg>`,
-  ),
-)
-  .blur(8)
-  .png()
-  .toBuffer();
+const macDockSize = 512;
+const cornerRadius = (size: number) => Math.round(size * 0.22);
 
-async function macIcon(square: string) {
-  const plate = await sharp(square)
-    .resize(MAC_PLATE, MAC_PLATE)
-    .composite([{ input: plateMask, blend: "dest-in" }])
+async function roundedPlate(square: string, size: number) {
+  const mask = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${cornerRadius(size)}" fill="white"/></svg>`,
+  );
+  return sharp(square)
+    .resize(size, size)
+    .composite([{ input: mask, blend: "dest-in" }])
+    .png({ palette: true, quality: 93, dither: 0.65 })
+    .toBuffer();
+}
+
+async function macIcon(square: string, size: number) {
+  // Match the Dock's inset and soft shadow at each export size.
+  const inset = Math.round((size * 50) / macDockSize);
+  const plateSize = size - 2 * inset;
+  const plate = await roundedPlate(square, plateSize);
+  const shadow = await sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect x="${inset}" y="${inset + (size * 6) / macDockSize}" width="${plateSize}" height="${plateSize}" rx="${cornerRadius(plateSize)}" fill="black" fill-opacity="0.45"/></svg>`,
+    ),
+  )
+    .blur((size * 8) / macDockSize)
     .png()
     .toBuffer();
   return sharp(shadow)
-    .composite([{ input: plate, top: MAC_INSET, left: MAC_INSET }])
-    .png()
+    .composite([{ input: plate, top: inset, left: inset }])
+    .png({ palette: true, quality: 93, dither: 0.65 })
     .toBuffer();
 }
 
@@ -47,23 +53,31 @@ for (const dir of [
   await mkdir(path(dir), { recursive: true });
 }
 for (const { id, square } of icons) {
-  // The default Dock icon comes from the packaged app; these restore or replace it at runtime.
-  const mac =
-    id === "default"
-      ? await sharp(path("apps/desktop/assets/icon-macos.png")).resize(MAC_SIZE).png().toBuffer()
-      : await macIcon(square);
-  await sharp(mac).toFile(path(`apps/desktop/assets/app-icons/${id}-macos.png`));
-  await sharp(square)
-    .resize(256)
-    .png()
-    .toFile(path(`apps/desktop/assets/app-icons/${id}.png`));
-  // iPhone home screen icons top out at 60pt @3x, so 180px is the largest any device draws.
-  await sharp(square)
-    .resize(180)
-    .png()
-    .toFile(path(`apps/mobile/assets/app-icons/${id}.png`));
-  await sharp(square)
-    .resize(128)
+  const mac = await macIcon(square, macDockSize);
+  const windows = await roundedPlate(square, 256);
+  await writeFile(path(`apps/desktop/assets/app-icons/${id}-macos.png`), mac);
+  await writeFile(path(`apps/desktop/assets/app-icons/${id}.png`), windows);
+  // iOS applies its own mask. Leave the existing iOS resources alone in a desktop-only build.
+  if (!desktopOnly) {
+    const mobileSquare = id === "default" ? path("apps/mobile/assets/icon.png") : square;
+    await sharp(mobileSquare)
+      .resize(180)
+      .png()
+      .toFile(path(`apps/mobile/assets/app-icons/${id}.png`));
+  }
+  await sharp(await roundedPlate(square, 128))
     .webp({ quality: 88 })
     .toFile(path(`apps/web/public/app-icons/${id}.webp`));
+
+  if (id === "default") {
+    await writeFile(path("apps/desktop/assets/icon-macos.png"), await macIcon(square, 1024));
+    const frames = await Promise.all(
+      ICO_SIZES.map(async (size) => [size, await roundedPlate(square, size)] as const),
+    );
+    await writeFile(path("apps/desktop/assets/icon.ico"), writeIco(new Map(frames)));
+    await sharp(square)
+      .resize(1024)
+      .png({ palette: true, quality: 93, dither: 0.65 })
+      .toFile(path("apps/desktop/assets/icon.png"));
+  }
 }
