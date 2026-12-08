@@ -1,13 +1,10 @@
 import path from "node:path";
-import { XOOMHQ_CLOUD_URL } from "../setup/setup-config.js";
 
 /**
  * The only relying party a build is associated with (`webcredentials:` entitlement). The bundler
  * inlines `RAKAZO_PASSKEY_RP_ID`, so the app and its entitlements must be built with the same value.
  */
-export const PASSKEY_RP_ID =
-  process.env.RAKAZO_PASSKEY_RP_ID?.trim().toLowerCase() ||
-  (XOOMHQ_CLOUD_URL ? new URL(XOOMHQ_CLOUD_URL).hostname : "");
+export const PASSKEY_RP_ID = process.env.RAKAZO_PASSKEY_RP_ID?.trim().toLowerCase() ?? "";
 
 /**
  * Relying parties whose passkeys this build can use through the system passkey sheet. The

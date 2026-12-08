@@ -200,7 +200,6 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
     "你的 Bot 和数据会一并迁移。Docker 只会被停止，不会被删除。",
   Move: "迁移",
   "Keep Docker": "继续使用 Docker",
-  "Nothing to install.": "无需安装。",
   "Your data stays on this computer.": "你的数据保留在这台电脑上。",
   "Connect to a server you or your team already run.": "连接到你或你的团队已在运行的服务器。",
   "Rakazo needs Docker Desktop to run on this computer.":

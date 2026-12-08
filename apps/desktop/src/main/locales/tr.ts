@@ -213,7 +213,6 @@ export const TR_MESSAGES: Record<string, string> = {
     "Botlarınız ve verileriniz taşınır. Docker durdurulur, kaldırılmaz.",
   Move: "Taşı",
   "Keep Docker": "Docker'ı koru",
-  "Nothing to install.": "Yüklenecek bir şey yok.",
   "Your data stays on this computer.": "Verileriniz bu bilgisayarda kalır.",
   "Connect to a server you or your team already run.":
     "Sizin veya ekibinizin zaten çalıştırdığı bir sunucuya bağlanın.",

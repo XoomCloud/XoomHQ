@@ -39,10 +39,12 @@ const result = await build({
   // Only the release workflow's builds report errors; local and agent builds never do.
   define: {
     "process.env.RAKAZO_DESKTOP_UPDATE_REPOSITORY": JSON.stringify(owner + "/" + repo),
+    "process.env.XOOMHQ_DESKTOP_IMAGE_REPOSITORY": JSON.stringify(
+      process.env.RAKAZO_DESKTOP_RELEASE === "1" ? `ghcr.io/${owner}/${repo}`.toLowerCase() : "",
+    ),
     "process.env.RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY": JSON.stringify(
       process.env.RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY ?? "",
     ),
-    "process.env.XOOMHQ_PACKAGED_CLOUD_URL": JSON.stringify(process.env.XOOMHQ_CLOUD_URL ?? ""),
     "process.env.RAKAZO_DESKTOP_RELEASE": JSON.stringify(process.env.RAKAZO_DESKTOP_RELEASE ?? ""),
     // Self-hosted builds associated with their own passkey domain (see src/main/auth/passkeys.ts).
     "process.env.RAKAZO_PASSKEY_RP_ID": JSON.stringify(process.env.RAKAZO_PASSKEY_RP_ID ?? ""),
@@ -73,7 +75,6 @@ await build({
   },
   external: ["electron", "electron-updater", "koffi", "@sentry/electron"],
   define: {
-    "process.env.XOOMHQ_PACKAGED_CLOUD_URL": JSON.stringify(process.env.XOOMHQ_CLOUD_URL ?? ""),
     "process.env.RAKAZO_DESKTOP_RELEASE": JSON.stringify(process.env.RAKAZO_DESKTOP_RELEASE ?? ""),
   },
 });

@@ -211,7 +211,6 @@ export const HI_MESSAGES: Record<string, string> = {
     "आपके बॉट और डेटा साथ आ जाएँगे। Docker रोका जाएगा, हटाया नहीं जाएगा।",
   Move: "ले जाएँ",
   "Keep Docker": "Docker रखें",
-  "Nothing to install.": "कुछ भी इंस्टॉल नहीं करना।",
   "Your data stays on this computer.": "आपका डेटा इसी कंप्यूटर पर रहता है।",
   "Connect to a server you or your team already run.":
     "उस सर्वर से कनेक्ट करें जिसे आप या आपकी टीम पहले से चलाते हैं।",

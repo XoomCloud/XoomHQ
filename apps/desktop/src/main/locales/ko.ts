@@ -214,7 +214,6 @@ export const KO_MESSAGES: Record<string, string> = {
     "봇과 데이터가 함께 옮겨집니다. Docker는 삭제되지 않고 중지됩니다.",
   Move: "옮기기",
   "Keep Docker": "Docker 유지",
-  "Nothing to install.": "설치할 것이 없습니다.",
   "Your data stays on this computer.": "데이터가 이 컴퓨터에 보관됩니다.",
   "Connect to a server you or your team already run.":
     "나 또는 팀이 이미 운영 중인 서버에 연결합니다.",

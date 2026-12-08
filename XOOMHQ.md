@@ -40,13 +40,15 @@ The PWA and desktop app icons use [the site's square icon](https://xoomai.com.au
 
 ## Desktop releases
 
-Set the `XOOMHQ_CLOUD_URL` repository variable to your public HTTPS app origin
-to offer XoomHQ Cloud in desktop setup. With no hosted origin configured, setup
-opens on Existing instance and accepts a custom server address.
+On first launch, choose **Existing instance** and enter your own server address,
+or choose **This computer** to run the local stack. The installer starts with an
+empty server address.
 
 Use tags in the form `vX.Y.Z` on tested commits from `xoomhq`. The desktop release workflow verifies
 the tag, builds and signs the installers, then publishes them to GitHub Releases. The installed
-desktop app checks `XoomCloud/XoomHQ` for updates. Existing Rakazo desktop installations need an
+desktop app checks `XoomCloud/XoomHQ` for updates. The release tag also publishes
+the matching local-stack images to GitHub Container Registry. Those images need
+to be accessible to customers who choose **This computer** and use Docker. Existing Rakazo desktop installations need an
 initial install from the XoomHQ release channel.
 
 Configure the repository's desktop signing credentials before publishing. Linux uses the

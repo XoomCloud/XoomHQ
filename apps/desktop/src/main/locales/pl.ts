@@ -231,7 +231,6 @@ export const PL_MESSAGES: Record<string, string> = {
     "Twoje boty i dane zostaną przeniesione. Docker zostanie zatrzymany, nie usunięty.",
   Move: "Przenieś",
   "Keep Docker": "Zostań przy Dockerze",
-  "Nothing to install.": "Nic do instalowania.",
   "Your data stays on this computer.": "Twoje dane zostają na tym komputerze.",
   "Connect to a server you or your team already run.":
     "Połącz się z serwerem, który Ty lub Twój zespół już prowadzicie.",

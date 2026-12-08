@@ -233,7 +233,6 @@ export const ES_MESSAGES: Record<string, string> = {
     "Tus bots y datos se trasladan. Docker se detiene, no se elimina.",
   Move: "Mover",
   "Keep Docker": "Mantener Docker",
-  "Nothing to install.": "Nada que instalar.",
   "Your data stays on this computer.": "Tus datos se quedan en esta computadora.",
   "Connect to a server you or your team already run.":
     "Conéctate a un servidor que tú o tu equipo ya ejecutan.",

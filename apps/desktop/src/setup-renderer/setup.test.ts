@@ -20,7 +20,6 @@ import { PL_MESSAGES } from "../main/locales/pl.js";
 type DesktopSetupResult = Awaited<ReturnType<RakazoSetup["save"]>>;
 
 const DEFAULT_LOCAL_URL = "http://127.0.0.1:6130";
-const CLOUD_URL = "https://cloud.rakazo.example";
 const ENGLISH: RakazoSetup["locale"] = { lang: "en", dir: "ltr", messages: {} };
 
 // The jsdom environment replaces the global URL, so resolve the sibling files via Node's.
@@ -45,7 +44,7 @@ async function flush(ticks = 30): Promise<void> {
   for (let i = 0; i < ticks; i += 1) await Promise.resolve();
 }
 
-function selectMode(mode: "cloud" | "new" | "existing"): void {
+function selectMode(mode: "new" | "existing"): void {
   const input = document.querySelector<HTMLInputElement>(`input[name="mode"][value="${mode}"]`);
   if (input === null) throw new Error(`setup.html is missing the ${mode} mode input`);
   input.checked = true;
@@ -137,7 +136,7 @@ function mount(saved: DesktopSetup | null, locale = ENGLISH, platform = "linux")
   new Function(setupScript)();
 
   const initState = stateCalls.shift();
-  initState?.resolve({ defaultLocalUrl: DEFAULT_LOCAL_URL, cloudUrl: CLOUD_URL, saved });
+  initState?.resolve({ defaultLocalUrl: DEFAULT_LOCAL_URL, saved });
   return {
     nextCheck: () => {
       const call = checkCalls.shift();
@@ -149,9 +148,7 @@ function mount(saved: DesktopSetup | null, locale = ENGLISH, platform = "linux")
     starts: () => starts,
     links,
     resolveAppState: (next) =>
-      stateCalls
-        .shift()
-        ?.resolve({ defaultLocalUrl: DEFAULT_LOCAL_URL, cloudUrl: CLOUD_URL, saved: next }),
+      stateCalls.shift()?.resolve({ defaultLocalUrl: DEFAULT_LOCAL_URL, saved: next }),
     resolveStackState: (state) => stackStateCalls.shift()?.resolve(state),
     rejectStackState: (reason) => stackStateCalls.shift()?.reject(reason),
     pushStackState: (state) => {
@@ -286,7 +283,7 @@ describe("setup", () => {
     await flush();
     expect(element<HTMLButtonElement>("continue").disabled).toBe(true);
 
-    selectMode("cloud");
+    selectMode("existing");
     await flush();
     expect(element<HTMLButtonElement>("continue").disabled).toBe(false);
 
@@ -302,7 +299,7 @@ describe("setup", () => {
     selectMode("new");
     submitForm();
     await flush();
-    selectMode("cloud");
+    selectMode("existing");
     await flush();
 
     ui.startResult.reject(new Error("renderer closed"));
@@ -317,7 +314,7 @@ describe("setup", () => {
     selectMode("new");
     submitForm();
     await flush();
-    selectMode("cloud");
+    selectMode("existing");
     await flush();
     ui.startResult.resolve(stackState("starting"));
     await flush();
@@ -593,9 +590,6 @@ describe("setup", () => {
     );
     expect(document.querySelector('label[for="mode-new"] .choice-description')?.textContent).toBe(
       "Tus datos se quedan en esta computadora.",
-    );
-    expect(document.querySelector('label[for="mode-cloud"] .choice-title')?.textContent).toBe(
-      "XoomHQ Cloud",
     );
     expect(element("quit").textContent).toBe("Salir");
     expect(element("quit").title).toBe("Salir de XoomHQ");
