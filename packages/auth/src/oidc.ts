@@ -15,6 +15,8 @@ export interface OidcConfig {
   name: string;
   scopes: string[];
   allowSignupBypass: boolean;
+  /** Disable fresh proof for brokers that cannot force a fresh upstream sign-in. */
+  reauthenticationEnabled?: boolean;
   /** Read instead of `email_verified` when the ID token omits it, for IdPs that name it differently. */
   emailVerifiedClaim?: string;
   /** Fixed parameters added to every authorization request, such as a domain hint. */
@@ -208,6 +210,7 @@ export function oidcDiscovery(config: OidcConfig) {
           if (!info?.data || !("sub" in info.data) || info.data.sub !== claims.sub) return null;
           const context = (await getOAuthState())?.serverContext;
           if (typeof context?.reauthUserId === "string") {
+            if (config.reauthenticationEnabled === false) return null;
             const startedAt = context.reauthStartedAt;
             const { auth_time: authTime } = claims;
             const now = Math.floor(Date.now() / 1_000);

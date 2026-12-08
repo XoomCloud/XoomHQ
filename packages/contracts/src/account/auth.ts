@@ -102,6 +102,7 @@ export const accountSecuritySchema = z.object({
   passwordChangeEnabled: z.boolean().optional(),
   freshOidcAuth: z.boolean(),
   ssoLinked: z.boolean(),
+  ssoReauthenticationEnabled: z.boolean().optional(),
   linkedProviderIds: z.array(z.string()).optional(),
   emailDeletion: z.boolean(),
   sso: z.object({ name: z.string().min(1) }).nullable(),
@@ -158,5 +159,7 @@ export async function runWithIdentityConfirmation<T>(
 
 /** Only organization SSO supports verifiable fresh authentication. */
 export function identityConfirmationProviders(security: AccountSecurity): SignInProvider[] {
-  return security.sso && security.ssoLinked ? [{ id: "oidc", name: security.sso.name }] : [];
+  return security.sso && security.ssoLinked && security.ssoReauthenticationEnabled !== false
+    ? [{ id: "oidc", name: security.sso.name }]
+    : [];
 }

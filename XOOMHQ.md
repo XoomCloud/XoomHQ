@@ -33,6 +33,10 @@ docker build -f apps/web/xoomhq.Dockerfile \
 
 In the installed Rakazo stack, use a Compose overlay to set only `services.web.image` to `xoomhq/web:local`. Match the base image tag to the tested API and worker release. When introducing changes that also affect the server, build and test API, worker and web from the same fork revision before deployment. Publish fork images under your own registry namespace and review migration notes before upgrades.
 
+## Shared sign-in
+
+Use the [shared sign-in deployment guide](docs/xoomhq-shared-login.md) to connect customer servers to Google Workspace and Microsoft Entra through one login service.
+
 ## Desktop releases
 
 Use tags in the form `vX.Y.Z` on tested commits from `xoomhq`. The desktop release workflow verifies

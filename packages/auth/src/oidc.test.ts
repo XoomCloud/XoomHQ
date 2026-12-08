@@ -1367,6 +1367,31 @@ describe("SSO-only account deletion", () => {
     expect((await request("/delete-user", { token: code })).status).toBe(200);
   });
 
+  it("allows broker sign-in but refuses to use it as fresh identity proof", async () => {
+    setup({
+      oidc: {
+        issuer,
+        clientId: "test-client",
+        clientSecret: "test-client-secret",
+        name: "SSO",
+        scopes: ["openid", "email", "profile"],
+        allowSignupBypass: false,
+        reauthenticationEnabled: false,
+      },
+    });
+    await signIn();
+    expect(await (await request("/account-security")).json()).toMatchObject({
+      ssoLinked: true,
+      ssoReauthenticationEnabled: false,
+      freshOidcAuth: false,
+    });
+    const response = await request("/sign-in/social", {
+      provider: "oidc",
+      additionalData: { reauthenticate: true },
+    });
+    expect(response.status).toBe(403);
+  });
+
   it("supports reauthentication started by native bearer without a browser session cookie", async () => {
     setup();
     await signIn();

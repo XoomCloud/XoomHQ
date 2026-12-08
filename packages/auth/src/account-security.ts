@@ -21,6 +21,7 @@ export function accountSecurity(
   ssoName?: string,
   ssoIssuer?: string,
   passwordChangeEnabled = true,
+  ssoReauthenticationEnabled = true,
 ): BetterAuthPlugin {
   return {
     id: "account-security",
@@ -47,11 +48,13 @@ export function accountSecurity(
           ).some(Boolean);
           return ctx.json({
             freshOidcAuth: Boolean(
-              proof &&
+              ssoReauthenticationEnabled &&
+                proof &&
                 proof.value === ctx.context.session.user.id &&
                 proof.expiresAt.getTime() > Date.now(),
             ),
             ssoLinked,
+            ssoReauthenticationEnabled,
             linkedProviderIds: [...new Set(accounts.map((account) => account.providerId))],
             hasPassword: Boolean(credential?.password),
             passwordChangeEnabled,
@@ -114,6 +117,7 @@ export function accountSecurity(
               oidcProofKey(session.session.id),
             );
             if (
+              !ssoReauthenticationEnabled ||
               !proof ||
               proof.value !== session.user.id ||
               proof.expiresAt.getTime() <= Date.now()
