@@ -3,9 +3,10 @@
 The shared editable source and export notes are in
 [`packages/ui-tokens/assets`](../../../packages/ui-tokens/assets/README.md).
 
-Mac packaging requires Xcode 26 or newer. Electron builder compiles `Rakazo.icon`
-into `Assets.car` for Tahoe and generates `icon.icns` for older macOS versions.
-`icon-macos.png` is the matching development export with Dock margins.
+The XoomHQ mascot artwork in `packages/ui-tokens/assets/app-icons` supplies the
+installed icon, the alternate icons, and the settings thumbnails. macOS uses
+`icon-macos.png` with Dock margins. Windows uses the multi-size `icon.ico` at
+install time and the rounded PNGs in `app-icons` for the selected window icon.
 
-`icon.png` and `icon.ico` are matching orange exports for Linux and Windows.
-Refresh them with `pnpm --filter @rakazo/ui-tokens export:brand`.
+Refresh the desktop and web exports with
+`pnpm --filter @rakazo/ui-tokens export:app-icons --desktop-only`.
