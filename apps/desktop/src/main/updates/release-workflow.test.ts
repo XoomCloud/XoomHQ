@@ -103,13 +103,14 @@ describe("desktop release workflow", () => {
     expect(workflow).toContain('if [[ ! -s "$image.sig" ]]; then');
   });
 
-  it("pins every platform update feed to the official GitHub owner and repo", () => {
-    expect(workflow).toContain('grep -Fqx "provider: github"');
-    expect(workflow).toContain('grep -Fqx "owner: elie222"');
-    expect(workflow).toContain('grep -Fqx "repo: rakazo"');
-    expect(workflow).toContain("Verify Linux update feed is pinned to the official GitHub channel");
-    expect(workflow).toContain("Windows update config missing");
-    expect(workflow).toContain("RELEASE_VERSION:");
+  it("binds the packaged and Linux signature feeds to the release repository", () => {
+    expect(workflow.match(/release-feed\.mjs --verify/g)).toHaveLength(3);
+    expect(workflow).toContain("Configure the repository update feed");
+    expect(workflow.indexOf("Configure the repository update feed")).toBeLessThan(
+      workflow.indexOf("Build renderer and Electron main process"),
+    );
+    expect(workflow).toContain("DESKTOP_LINUX_UPDATE_PUBLIC_KEY");
+    expect(workflow).toContain("release_branch=xoomhq");
     expect(workflow).toContain('grep -Fqx "version: $RELEASE_VERSION"');
   });
 

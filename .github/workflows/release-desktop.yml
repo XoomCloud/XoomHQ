@@ -44,9 +44,13 @@ jobs:
             echo "The workflow revision does not match the tagged commit." >&2
             exit 1
           fi
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$tag_sha" origin/main; then
-            echo "Desktop releases must point to a commit already on main." >&2
+          release_branch=main
+          if [[ "${GITHUB_REPOSITORY,,}" == "xoomcloud/xoomhq" ]]; then
+            release_branch=xoomhq
+          fi
+          git fetch --no-tags origin "$release_branch:refs/remotes/origin/$release_branch"
+          if ! git merge-base --is-ancestor "$tag_sha" "refs/remotes/origin/$release_branch"; then
+            echo "Desktop releases must point to a commit already on $release_branch." >&2
             exit 1
           fi
           if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
@@ -103,11 +107,15 @@ jobs:
         run: pnpm db:generate
         env:
           DATABASE_URL: postgres://rakazo:rakazo@127.0.0.1:5433/rakazo
+      - name: Configure the repository update feed
+        run: node apps/desktop/scripts/release-feed.mjs apps/desktop/package.json
+
       - name: Build renderer and Electron main process
         run: pnpm --filter @rakazo/web build && pnpm --filter @rakazo/desktop build
         env:
           RAKAZO_ALLOW_DEV_SECRETS: "1"
           RAKAZO_DESKTOP_RELEASE: "1"
+          RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY: ${{ runner.os == 'Linux' && vars.DESKTOP_LINUX_UPDATE_PUBLIC_KEY || '' }}
       - name: Build the server bundle This computer downloads on Apple silicon
         if: runner.os == 'macOS'
         shell: bash
@@ -121,10 +129,6 @@ jobs:
             "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}"
           mkdir -p apps/desktop/build
           cp "$RUNNER_TEMP/server-bundle/server-bundle.json" apps/desktop/build/server-bundle.json
-
-      - name: Configure the macOS repository update feed
-        if: runner.os == 'macOS'
-        run: node apps/desktop/scripts/release-feed.mjs apps/desktop/package.json
 
       - name: Require macOS signing and notarization credentials
         if: runner.os == 'macOS'
@@ -350,13 +354,8 @@ jobs:
             Get-ChildItem "apps/desktop/out/win-unpacked/*.exe"
           )
           if ($executables.Count -lt 2) { throw "Windows installer or application was not created." }
-          $config = "apps/desktop/out/win-unpacked/resources/app-update.yml"
-          $feed = Get-Content -Raw $config
-          foreach ($expected in @("provider: github", "owner: elie222", "repo: rakazo")) {
-            if ($feed -notmatch "(?m)^$([regex]::Escape($expected))\r?$") {
-              throw "Windows update config missing '$expected'."
-            }
-          }
+          node apps/desktop/scripts/release-feed.mjs --verify apps/desktop/out/win-unpacked/resources/app-update.yml
+          if ($LASTEXITCODE -ne 0) { throw "Invalid Windows update feed." }
           foreach ($executable in $executables) {
             $signature = Get-AuthenticodeSignature $executable.FullName
             if ($signature.Status -ne "Valid") {
@@ -395,9 +394,7 @@ jobs:
           fi
           test -n "$config"
           test -f "$config"
-          grep -Fqx "provider: github" "$config"
-          grep -Fqx "owner: elie222" "$config"
-          grep -Fqx "repo: rakazo" "$config"
+          node apps/desktop/scripts/release-feed.mjs --verify "$config"
           test -f apps/desktop/out/latest-linux.yml
           grep -Fqx "version: $RELEASE_VERSION" apps/desktop/out/latest-linux.yml
       - name: Sign Linux AppImage updates
@@ -405,11 +402,16 @@ jobs:
         shell: bash
         env:
           SIGNING_KEY: ${{ secrets.DESKTOP_LINUX_UPDATE_SIGNING_KEY }}
+          RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY: ${{ vars.DESKTOP_LINUX_UPDATE_PUBLIC_KEY }}
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
           if [[ -z "$SIGNING_KEY" ]]; then
             echo "::error::DESKTOP_LINUX_UPDATE_SIGNING_KEY is not set."
+            exit 1
+          fi
+          if [[ "${GITHUB_REPOSITORY,,}" == "xoomcloud/xoomhq" && -z "$RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY" ]]; then
+            echo "::error::DESKTOP_LINUX_UPDATE_PUBLIC_KEY is not set."
             exit 1
           fi
           umask 077
@@ -582,7 +584,7 @@ jobs:
   winget:
     name: Submit the Windows installer to winget
     needs: [validate, publish]
-    if: contains(needs.validate.outputs.platforms, '"windows"')
+    if: contains(needs.validate.outputs.platforms, '"windows"') && (github.repository == 'elie222/rakazo' || github.repository == 'rakazobot/rakazo')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: {}
@@ -613,7 +615,7 @@ jobs:
   snap:
     name: Release the snap to the Snap Store
     needs: [validate, publish]
-    if: contains(needs.validate.outputs.platforms, '"linux"')
+    if: contains(needs.validate.outputs.platforms, '"linux"') && (github.repository == 'elie222/rakazo' || github.repository == 'rakazobot/rakazo')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

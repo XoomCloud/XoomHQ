@@ -174,8 +174,8 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "elie222",
-        "repo": "rakazo"
+        "owner": "XoomCloud",
+        "repo": "XoomHQ"
       }
     ]
   }

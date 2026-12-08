@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { build } from "esbuild";
 import { desktopLocaleCatalogFiles, emitDesktopLocaleCatalogs } from "./locale-catalogs.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
+const { owner, repo } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).build
+  .publish[0];
 
 // Zod's main barrel re-exports all validation locales; the desktop main process only uses English.
 const zodEnglishLocaleOnly = {
@@ -35,6 +38,10 @@ const result = await build({
   external: ["electron", "electron-updater", "koffi", "@sentry/electron"],
   // Only the release workflow's builds report errors; local and agent builds never do.
   define: {
+    "process.env.RAKAZO_DESKTOP_UPDATE_REPOSITORY": JSON.stringify(owner + "/" + repo),
+    "process.env.RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY": JSON.stringify(
+      process.env.RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY ?? "",
+    ),
     "process.env.RAKAZO_DESKTOP_RELEASE": JSON.stringify(process.env.RAKAZO_DESKTOP_RELEASE ?? ""),
     // Self-hosted builds associated with their own passkey domain (see src/main/auth/passkeys.ts).
     "process.env.RAKAZO_PASSKEY_RP_ID": JSON.stringify(process.env.RAKAZO_PASSKEY_RP_ID ?? ""),
