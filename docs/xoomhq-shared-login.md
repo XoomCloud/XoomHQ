@@ -56,6 +56,25 @@ to Dex, including its prefix when using one. Check that
 advertises the exact issuer URL. Mount the persistent `state` volume on a machine with
 encrypted storage and include it in backups so signing keys survive recreation.
 
+## Run the broker on Vercel with PostgreSQL
+
+Create a separate Container project and connect a dedicated Neon PostgreSQL database to its
+production environment. Deploy the files in `infra/shared-login/vercel` as the project root.
+Set the function region to match the database and set `PORT=5556`.
+
+Set `"storage": "postgres"` and the broker's HTTPS issuer in `deployments.json`. Render the
+configuration using the same command as for Compose. Upload the result as the sensitive
+`XOOMHQ_DEX_CONFIG` environment variable. Set the provider credentials and each server's
+broker client secret as separate environment variables. Keep the rendered configuration and
+credential files outside the deployment source.
+
+Dex connects to `PGHOST_UNPOOLED` using `PGDATABASE`, `PGUSER`, and `PGPASSWORD`. The
+configuration uses TLS with certificate verification. PostgreSQL holds the broker's signing
+keys and login state across container restarts. Verify that the issuer at
+`/.well-known/openid-configuration` matches the configured domain and that the public keys
+at `/keys` stay the same after a redeployment. Check that the configured callback is
+reachable without a Vercel team login before testing each provider from a pilot server.
+
 ## Wire each customer server into the broker
 
 1. Add the deployment in `deployments.json` and add its own secret in `broker.env`.

@@ -67,3 +67,11 @@ test("a duplicate Origin cannot be registered under a second customer", () => {
     renderConfig({ issuer, deployments: [first, { ...second, origin: `${first.origin}/` }] }),
   );
 });
+
+test("PostgreSQL configuration uses the direct host and verifies the database certificate", () => {
+  const config = renderConfig({ issuer, deployments: [first], storage: "postgres" });
+  assert.equal(config.storage.type, "postgres");
+  assert.equal(config.storage.config.host, "$PGHOST_UNPOOLED");
+  assert.equal(config.storage.config.password, "$PGPASSWORD");
+  assert.equal(config.storage.config.ssl.mode, "verify-full");
+});

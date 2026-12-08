@@ -22,8 +22,31 @@ function httpsUrl(value, label, allowPath = false) {
   return allowPath ? url.href.replace(/\/+$/, "") : url.origin;
 }
 
+function brokerStorage(type) {
+  if (type === undefined || type === "sqlite3") {
+    return { type: "sqlite3", config: { file: "/var/dex/shared-login.db" } };
+  }
+  if (type !== "postgres") throw new Error("Storage must be sqlite3 or postgres");
+  return {
+    type: "postgres",
+    config: {
+      host: "$PGHOST_UNPOOLED",
+      database: "$PGDATABASE",
+      user: "$PGUSER",
+      password: "$PGPASSWORD",
+      port: 5432,
+      connectionTimeout: 10,
+      maxOpenConns: 2,
+      maxIdleConns: 1,
+      connMaxLifetime: 300,
+      ssl: { mode: "verify-full", caFile: "/etc/ssl/certs/ca-certificates.crt" },
+    },
+  };
+}
+
 export function renderConfig(input) {
   const issuer = httpsUrl(input?.issuer, "Issuer", true);
+  const storage = brokerStorage(input.storage);
   if (!Array.isArray(input?.deployments) || input.deployments.length === 0) {
     throw new Error("Configure at least one deployment");
   }
@@ -101,7 +124,7 @@ export function renderConfig(input) {
 
   return {
     issuer,
-    storage: { type: "sqlite3", config: { file: "/var/dex/shared-login.db" } },
+    storage,
     web: { http: "0.0.0.0:5556" },
     frontend: { issuer: "XoomHQ" },
     oauth2: {
