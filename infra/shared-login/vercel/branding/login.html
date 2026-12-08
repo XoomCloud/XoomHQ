@@ -1,0 +1,19 @@
+{{ template "header.html" . }}
+
+<main class="theme-panel">
+  <h1 class="theme-heading">Sign in to {{ issuer }}</h1>
+  {{ range $connector := .Connectors }}
+    {{ $icon := $connector.Type }}
+    {{ if and (eq $icon "oidc") (eq $connector.Name "Google") }}
+      {{ $icon = "google" }}
+    {{ end }}
+    <div class="theme-form-row">
+      <a href="{{ $connector.URL }}" class="dex-btn dex-btn-provider theme-btn-provider">
+        <span class="dex-btn-icon dex-btn-icon--{{ $icon }}" aria-hidden="true"></span>
+        <span class="dex-btn-text">Sign in with {{ $connector.Name }}</span>
+      </a>
+    </div>
+  {{ end }}
+</main>
+
+{{ template "footer.html" . }}

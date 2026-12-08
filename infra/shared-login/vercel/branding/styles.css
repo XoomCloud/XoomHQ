@@ -1,0 +1,89 @@
+@import url("../static/dex-light.css");
+
+.theme-body {
+  background: #06070b;
+  color: #f0f3f9;
+  --dex-fg: #f0f3f9;
+  --dex-fg-muted: #b3bacc;
+  --dex-border: #1e2433;
+  --dex-accent: #2fd4ee;
+  min-height: 100vh;
+}
+
+.theme-navbar {
+  background: transparent;
+  border: 0;
+  height: auto;
+  padding: clamp(32px, 10vh, 88px) 16px 20px;
+  text-align: center;
+}
+
+.theme-navbar__logo-wrap {
+  display: block;
+  height: auto;
+  margin: auto;
+  max-width: 100%;
+  padding: 0;
+  width: 280px;
+}
+
+.theme-navbar__logo {
+  display: block;
+  height: auto;
+  max-height: none;
+  width: 100%;
+}
+
+.dex-container {
+  color: inherit;
+  margin: 0 auto 48px;
+  max-width: 416px;
+  min-width: 0;
+}
+
+.theme-panel {
+  background: #0d1018;
+  border: 1px solid #1e2433;
+  border-radius: 20px;
+  padding: clamp(20px, 6vw, 32px);
+}
+
+.theme-heading {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  margin-bottom: 24px;
+}
+
+.theme-form-row {
+  margin: 12px auto 0;
+}
+
+.theme-btn-provider {
+  align-items: center;
+  background: #fff;
+  border: 1px solid #dadce0;
+  border-radius: 10px;
+  color: #202124;
+  min-height: 44px;
+  width: 100%;
+}
+
+.theme-btn-provider:hover {
+  background: #f6f8fc;
+  color: #202124;
+}
+
+.theme-btn-provider:focus-visible {
+  outline-color: #2fd4ee;
+}
+
+.theme-btn-provider .dex-btn-icon {
+  background-color: transparent;
+}
+
+.theme-btn-provider .dex-btn-text {
+  flex: 1;
+  font-weight: 500;
+  padding-right: 42px;
+  text-align: center;
+}
