@@ -45,10 +45,9 @@ html[data-platform="darwin"] .titlebar {
 }
 
 .titlebar-name {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
+  display: block;
+  width: 112px;
+  height: auto;
 }
 
 .titlebar-quit {

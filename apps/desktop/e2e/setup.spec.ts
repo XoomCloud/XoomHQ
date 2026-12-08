@@ -118,6 +118,9 @@ test("setup starts with the customer server address", async () => {
   const setup = await app.firstWindow();
 
   await expect(setup.getByRole("heading", { name: "Welcome to XoomHQ" })).toBeVisible();
+  const wordmark = setup.getByRole("img", { name: "XoomHQ" });
+  await expect(wordmark).toBeVisible();
+  await expect(wordmark).toHaveJSProperty("naturalWidth", 960);
   await expect(setup.getByText("Choose where XoomHQ runs.")).toBeVisible();
   await expect(setup.getByRole("radio")).toHaveCount(2);
   await expect(setup.locator("#server-url")).toHaveValue("");
