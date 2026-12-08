@@ -75,6 +75,9 @@ const PageReviewHost = lazyComponent(() =>
   import("./components/pages/PageReviewHost").then((module) => module.default),
 );
 const AuthPage = lazyComponent(() => import("./pages/auth/Auth").then((module) => module.AuthPage));
+const ServerChooserPage = lazyComponent(() =>
+  import("./pages/auth/ServerChooserPage").then((module) => module.default),
+);
 const McpConsentPage = lazyComponent(() =>
   import("./pages/auth/McpConsent").then((module) => module.default),
 );
@@ -152,14 +155,19 @@ function pageAppSignIn(pathname: string, search: string): string {
 
 export function App() {
   const loadRemoteImages = remoteImagesPreference.use();
+  const { pathname } = useLocation();
   return (
     <RemoteImagesContext.Provider value={loadRemoteImages}>
       <LinkFaviconsContext.Provider value={linkFavicons}>
         <ErrorBoundary fallback={<AppFailed />}>
-          {window.location.pathname === SSO_CALLBACK_PATH ? (
+          {pathname === SSO_CALLBACK_PATH ? (
             <SsoCallbackPage />
-          ) : window.location.pathname === "/integrations/callback" ? (
+          ) : pathname === "/integrations/callback" ? (
             <IntegrationCallbackPage />
+          ) : pathname === "/connect" ? (
+            <Suspense fallback={<PageLoading />}>
+              <ServerChooserPage />
+            </Suspense>
           ) : (
             <SessionApp />
           )}

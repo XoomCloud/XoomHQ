@@ -48,7 +48,7 @@ describe("PWA build", () => {
     expect(manifest).toMatchObject({
       id: "/",
       scope: "/",
-      start_url: "/",
+      start_url: "/connect",
       display: "standalone",
       name: webBrand.name,
       short_name: webBrand.name,

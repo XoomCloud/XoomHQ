@@ -6,7 +6,7 @@ import {
 } from "@rakazo/contracts";
 import { Button } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { PageDrawing, usePageDrawing } from "../components/pages/PageDrawing";
 import { PageNotice } from "../components/pages/PageNotice";
@@ -22,15 +22,7 @@ import { useSpaceQueries } from "../lib/query/query";
 import { spaceChanged } from "../lib/query/space-changes";
 import { SpaceRpcProvider, useSpaceRpc } from "../lib/query/space-rpc";
 import { errorCode } from "../lib/query/user-error";
-import { useEventListener } from "../lib/use-event-listener";
-
-type InstallPrompt = Event & { prompt(): Promise<unknown> };
-
-declare global {
-  interface WindowEventMap {
-    beforeinstallprompt: InstallPrompt;
-  }
-}
+import { useInstallPrompt } from "../pwa/use-install-prompt";
 
 /** One of the user's pages by itself in the whole window, which a browser can install as an app. */
 export default function PageAppPage() {
@@ -83,11 +75,7 @@ function PageApp({ pageId, spaceId }: { pageId: string; spaceId: string | null }
   );
   const readerState = usePageStateSaver(pageId, read.queryKey);
   const drawing = usePageDrawing(data ? viewer.document : null);
-  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(null);
-  useEventListener(window, "beforeinstallprompt", (event) => {
-    event.preventDefault();
-    setInstallPrompt(event);
-  });
+  const install = useInstallPrompt();
   usePageAppHead(pageId, spaceId, data?.title);
 
   // Busy or unreachable keeps the page being read; deleted or no longer theirs does not.
@@ -131,16 +119,8 @@ function PageApp({ pageId, spaceId }: { pageId: string; spaceId: string | null }
           {t`Your changes aren't saved. Check your connection.`}
         </p>
       ) : null}
-      {installPrompt && !notice ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="fixed top-3 end-3 bg-card"
-          onClick={() => {
-            setInstallPrompt(null);
-            void installPrompt.prompt();
-          }}
-        >
+      {install && !notice ? (
+        <Button size="sm" variant="outline" className="fixed top-3 end-3 bg-card" onClick={install}>
           <Trans>Install</Trans>
         </Button>
       ) : null}
