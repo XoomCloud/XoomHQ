@@ -15,8 +15,8 @@ import { setupWindowOptions } from "../windows/window-options.js";
 import {
   managedLocalOpenUrl,
   parseSetupInput,
-  RAKAZO_CLOUD_URL,
   serversAfterSwitch,
+  XOOMHQ_CLOUD_URL,
 } from "./setup-config.js";
 import { writeSetup } from "./setup-store.js";
 
@@ -209,7 +209,7 @@ export function registerSetupIpc({
   }));
   handleIpc("desktop.setup.state", () => ({
     defaultLocalUrl: desktop.localStack.webUrl(),
-    cloudUrl: RAKAZO_CLOUD_URL,
+    cloudUrl: XOOMHQ_CLOUD_URL,
     saved: desktop.currentSetup,
     error: desktop.setupError ?? undefined,
   }));

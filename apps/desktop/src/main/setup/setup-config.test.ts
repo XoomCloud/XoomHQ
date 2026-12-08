@@ -12,7 +12,6 @@ import {
   parseStoredServers,
   parseStoredSetup,
   probeFailureMessage,
-  RAKAZO_CLOUD_URL,
   readProbeJson,
   resolveStartupTarget,
   safeExternalUrl,
@@ -22,6 +21,8 @@ import {
   servesBundledRenderer,
   sessionPartitionForServerUrl,
 } from "./setup-config.js";
+
+const CLOUD_URL = "https://cloud.example.com";
 
 describe("server address normalization", () => {
   it("assumes http locally and https for a bare public host", () => {
@@ -190,15 +191,15 @@ describe("saved setup", () => {
     });
   });
 
-  it("saves Rakazo Cloud as an existing server under the exact origin setup matches", () => {
-    // The setup window recognizes a saved Cloud choice by comparing against this constant.
-    expect(normalizeServerUrl(RAKAZO_CLOUD_URL)).toBe(RAKAZO_CLOUD_URL);
-    expect(parseSetupInput({ mode: "existing", serverUrl: RAKAZO_CLOUD_URL })).toEqual({
+  it("saves a hosted server as an existing server under the exact origin setup matches", () => {
+    // A hosted choice uses the same saved setup format as a custom server.
+    expect(normalizeServerUrl(CLOUD_URL)).toBe(CLOUD_URL);
+    expect(parseSetupInput({ mode: "existing", serverUrl: CLOUD_URL })).toEqual({
       mode: "existing",
-      serverUrl: RAKAZO_CLOUD_URL,
+      serverUrl: CLOUD_URL,
     });
-    expect(parseSetupInput({ mode: "new", serverUrl: RAKAZO_CLOUD_URL })).toBeNull();
-    expect(servesBundledRenderer(RAKAZO_CLOUD_URL, false)).toBe(false);
+    expect(parseSetupInput({ mode: "new", serverUrl: CLOUD_URL })).toBeNull();
+    expect(servesBundledRenderer(CLOUD_URL, false)).toBe(false);
   });
 });
 
@@ -239,13 +240,9 @@ describe("server request headers", () => {
 describe("startup target", () => {
   const saved = { mode: "existing", serverUrl: "https://rakazo.example.com" } as const;
 
-  it("opens Rakazo Cloud on a first launch", () => {
-    expect(resolveStartupTarget({})).toEqual({
-      kind: "app",
-      url: RAKAZO_CLOUD_URL,
-      source: "cloud",
-    });
-    expect(resolveStartupTarget({ saved: null })).toMatchObject({ source: "cloud" });
+  it("opens the server chooser on a first launch", () => {
+    expect(resolveStartupTarget({})).toEqual({ kind: "setup" });
+    expect(resolveStartupTarget({ saved: null })).toEqual({ kind: "setup" });
   });
 
   it("opens the saved instance on later launches", () => {
@@ -390,7 +387,7 @@ describe("probe failures", () => {
 });
 
 describe("saved servers", () => {
-  const cloud = { mode: "existing" as const, serverUrl: RAKAZO_CLOUD_URL };
+  const cloud = { mode: "existing" as const, serverUrl: CLOUD_URL };
   const team = {
     mode: "existing" as const,
     serverUrl: "https://rakazo.example.com",

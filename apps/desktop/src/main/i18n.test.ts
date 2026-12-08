@@ -27,11 +27,11 @@ const srcDir = path.resolve(import.meta.dirname, "..");
 /** Product and vendor names the setup page shows as they are. */
 const UNTRANSLATED = new Set([
   "Rakazo",
-  "Rakazo Cloud",
+  "XoomHQ Cloud",
   "Docker Desktop",
   "OrbStack",
   "Docker Engine",
-  "https://rakazo.example.com",
+  "https://xoomhq.example.com",
 ]);
 
 /** Literal `t("…")` ids; the formatter keeps every string double-quoted. */
@@ -86,7 +86,7 @@ describe("desktop language", () => {
     expect(startDesktopLocale("es-MX", "en-US")).toBe("es");
     expect(t("Check for Updates…")).toBe("Buscar actualizaciones…");
     expect(t("Rakazo {version} is ready to install.", { version: "1.2.0" })).toBe(
-      "Rakazo 1.2.0 está listo para instalarse.",
+      "XoomHQ 1.2.0 está listo para instalarse.",
     );
     expect(desktopMessages()).toBe(ES_MESSAGES);
 
@@ -100,7 +100,7 @@ describe("desktop language", () => {
     expect(desktopMessages()).toBe(PL_MESSAGES);
     expect(t("Check for Updates…")).toBe("Sprawdź aktualizacje…");
     expect(t("Rakazo {version} is ready to install.", { version: "1.2.0" })).toBe(
-      "Rakazo 1.2.0 jest gotowe do zainstalowania.",
+      "XoomHQ 1.2.0 jest gotowe do zainstalowania.",
     );
   });
 
@@ -109,7 +109,7 @@ describe("desktop language", () => {
     expect(desktopMessages()).toBe(TH_MESSAGES);
     expect(t("Check for Updates…")).toBe("ตรวจสอบการอัปเดต…");
     expect(t("Rakazo {version} is ready to install.", { version: "1.2.0" })).toBe(
-      "Rakazo 1.2.0 พร้อมติดตั้งแล้ว",
+      "XoomHQ 1.2.0 พร้อมติดตั้งแล้ว",
     );
   });
 
@@ -118,7 +118,7 @@ describe("desktop language", () => {
     expect(desktopMessages()).toBe(VI_MESSAGES);
     expect(t("Check for Updates…")).toBe("Kiểm tra cập nhật…");
     expect(t("Rakazo {version} is ready to install.", { version: "1.2.0" })).toBe(
-      "Rakazo 1.2.0 đã sẵn sàng để cài.",
+      "XoomHQ 1.2.0 đã sẵn sàng để cài.",
     );
   });
 

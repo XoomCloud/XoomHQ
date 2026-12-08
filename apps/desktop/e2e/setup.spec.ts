@@ -95,10 +95,10 @@ function launch(extraEnv: Record<string, string> = {}) {
   const env: Record<string, string | undefined> = {
     ...process.env,
     RAKAZO_PERFORMANCE_USER_DATA: userData,
+    XOOMHQ_CLOUD_URL: "",
   };
   // A stale RAKAZO_WEB_URL from the developer's shell would bypass setup entirely.
   delete env.RAKAZO_WEB_URL;
-  // A first launch opens Rakazo Cloud; these specs stay offline and start in setup instead.
   if (!extraEnv.RAKAZO_WEB_URL && !existsSync(path.join(userData, "setup.json"))) {
     env.RAKAZO_FORCE_SETUP = "1";
   }
@@ -111,7 +111,7 @@ function launch(extraEnv: Record<string, string> = {}) {
   });
 }
 
-test("setup offers Rakazo Cloud first, with local and existing instances", async () => {
+test("setup starts with a custom address when XoomHQ Cloud is unconfigured", async () => {
   app = await launch();
   if (process.env.RAKAZO_E2E_EXECUTABLE) {
     expect(await app.evaluate(({ app }) => app.isPackaged)).toBe(true);
@@ -120,19 +120,16 @@ test("setup offers Rakazo Cloud first, with local and existing instances", async
 
   await expect(setup.getByRole("heading", { name: "Welcome to XoomHQ" })).toBeVisible();
   await expect(setup.getByText("Choose where XoomHQ runs.")).toBeVisible();
-  await expect(setup.getByText("Rakazo Cloud", { exact: true })).toBeVisible();
+  await expect(setup.getByText("XoomHQ Cloud", { exact: true })).toBeHidden();
   await expect(setup.getByText("This computer", { exact: true })).toBeVisible();
   await expect(setup.getByText("Existing instance", { exact: true })).toBeVisible();
   await expect(setup.locator(".card")).toHaveCount(0);
 
-  // Cloud is the default: one click opens the hosted app, with nothing to fill in.
-  await expect(setup.getByRole("radio", { name: /Rakazo Cloud/ })).toBeChecked();
+  await expect(setup.getByRole("radio", { name: /Existing instance/ })).toBeChecked();
   await expect(setup.locator("#panel-new")).toBeHidden();
-  await expect(setup.locator("#panel-existing")).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Check connection" })).toBeHidden();
-  await expect(setup.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await expect(setup.locator("#panel-existing")).toBeVisible();
   await setup.screenshot({
-    path: path.join(import.meta.dirname, "screenshots", "00-setup-cloud.png"),
+    path: path.join(import.meta.dirname, "screenshots", "00-setup-custom.png"),
   });
 
   // This computer runs the stack itself at the local address.
@@ -183,7 +180,7 @@ test("setup opens in the language the app last used", async () => {
 
   await expect(setup.locator("html")).toHaveAttribute("lang", "es");
   await expect(
-    setup.getByRole("heading", { name: "Te damos la bienvenida a Rakazo" }),
+    setup.getByRole("heading", { name: "Te damos la bienvenida a XoomHQ" }),
   ).toBeVisible();
   await expect(setup.getByRole("button", { name: "Continuar" })).toBeEnabled();
   await setup.screenshot({
@@ -197,17 +194,17 @@ test("setup lays out right to left in Hebrew", async () => {
   const setup = await app.firstWindow();
 
   await expect(setup.locator("html")).toHaveAttribute("dir", "rtl");
-  await expect(setup.getByRole("heading", { name: "ברוכים הבאים ל-Rakazo" })).toBeVisible();
+  await expect(setup.getByRole("heading", { name: "ברוכים הבאים ל-XoomHQ" })).toBeVisible();
   await expect(setup.getByRole("button", { name: "המשך" })).toBeEnabled();
   await setup.screenshot({
     path: path.join(import.meta.dirname, "screenshots", "11-setup-hebrew.png"),
   });
 });
 
-test("Rakazo Cloud saves the hosted address and is reselected when saved", async () => {
-  app = await launch();
+test("XoomHQ Cloud saves the configured hosted address and is reselected when saved", async () => {
+  app = await launch({ XOOMHQ_CLOUD_URL: "https://cloud.example.com" });
   const setup = await app.firstWindow();
-  await expect(setup.getByRole("radio", { name: /Rakazo Cloud/ })).toBeChecked();
+  await expect(setup.getByRole("radio", { name: /XoomHQ Cloud/ })).toBeChecked();
   await expect(setup.getByRole("button", { name: "Continue" })).toBeEnabled();
 
   // Capture the request instead of reaching the hosted server, so CI stays offline.
@@ -245,7 +242,7 @@ test("Rakazo Cloud saves the hosted address and is reselected when saved", async
     }));
   }, cloudUrl);
   await setup.reload();
-  await expect(setup.getByRole("radio", { name: /Rakazo Cloud/ })).toBeChecked();
+  await expect(setup.getByRole("radio", { name: /XoomHQ Cloud/ })).toBeChecked();
   await expect(setup.locator("#panel-existing")).toBeHidden();
 });
 
@@ -258,7 +255,7 @@ test("connecting to an existing instance verifies, saves, and opens it", async (
 
   await setup.locator("#server-url").fill(serverUrl);
   await setup.getByRole("button", { name: "Check connection" }).click();
-  await expect(setup.locator("#status")).toHaveText(`Rakazo answered at ${serverUrl}.`);
+  await expect(setup.locator("#status")).toHaveText(`XoomHQ answered at ${serverUrl}.`);
   await expect(setup.locator("#status")).toHaveAttribute("data-tone", "ok");
 
   await setup.screenshot({

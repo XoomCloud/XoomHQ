@@ -6,8 +6,11 @@ import { t } from "../i18n.js";
 
 /** Managed desktop origin; development keeps its usual web/API ports. */
 export const DEFAULT_LOCAL_WEB_URL = "http://127.0.0.1:45173";
-/** Hosted Rakazo; setup saves it as an `existing` server so it opens like any other. */
-export const RAKAZO_CLOUD_URL = "https://app.rakazo.com";
+/** Setup offers a hosted XoomHQ server when the operator configures an HTTPS origin. */
+const cloudOrigin = normalizeServerUrl(
+  process.env.XOOMHQ_CLOUD_URL ?? process.env.XOOMHQ_PACKAGED_CLOUD_URL ?? "",
+);
+export const XOOMHQ_CLOUD_URL = cloudOrigin?.startsWith("https://") ? cloudOrigin : "";
 export const PROBE_RESPONSE_LIMIT_BYTES = 64 * 1024;
 
 export { normalizeServerUrl } from "@rakazo/contracts/network-host";
@@ -15,7 +18,7 @@ export { normalizeServerUrl } from "@rakazo/contracts/network-host";
 export const SETUP_FILE_NAME = "setup.json";
 
 export type StartupTarget =
-  | { kind: "app"; url: string; source: "env" | "saved" | "cloud" }
+  | { kind: "app"; url: string; source: "env" | "saved" }
   | { kind: "setup" };
 
 /**
@@ -158,16 +161,13 @@ export function serializeSetup(setup: DesktopSetup, servers: readonly DesktopSet
 }
 
 /**
- * Decides between the setup window and the app window. A first launch opens Rakazo
- * Cloud; other servers are a choice made from setup later. An explicit
+ * A first launch opens setup so the person can pick a server. An explicit
  * `RAKAZO_WEB_URL` still wins over saved configuration so test and performance
  * harnesses can point the shell anywhere without touching a user's real setup.
  */
 export function resolveStartupTarget(input: {
   envUrl?: string;
   saved?: DesktopSetup | null;
-  /** A setup file exists, whether or not it could be read into `saved`. */
-  hasSetupFile?: boolean;
   forceSetup?: boolean;
 }): StartupTarget {
   if (input.forceSetup === true) return { kind: "setup" };
@@ -180,9 +180,7 @@ export function resolveStartupTarget(input: {
     if (saved !== null) return { kind: "app", url: saved.serverUrl, source: "saved" };
     return { kind: "setup" };
   }
-  // An earlier choice that cannot be read must be made again, never replaced by Cloud.
-  if (input.hasSetupFile === true) return { kind: "setup" };
-  return { kind: "app", url: RAKAZO_CLOUD_URL, source: "cloud" };
+  return { kind: "setup" };
 }
 
 /** Turns a network failure into something a person can act on. */

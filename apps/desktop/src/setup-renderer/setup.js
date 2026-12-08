@@ -6,42 +6,30 @@
 
   /** Core's `translate`, which this plain page cannot import: English-keyed, `{name}` placeholders. */
   function t(message, values) {
-    const template = Object.hasOwn(messages, message) ? messages[message] : message;
+    const template = (Object.hasOwn(messages, message) ? messages[message] : message).replaceAll(
+      "Rakazo",
+      "XoomHQ",
+    );
     if (!values) return template;
     return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, key) =>
       Object.hasOwn(values, key) ? String(values[key]) : match,
     );
   }
 
-  // Keep the existing localization keys and brand only the setup window's app labels.
-  function setupLabel(message) {
-    const label = t(message);
-    switch (message) {
-      case "Set up Rakazo":
-      case "Rakazo":
-      case "Quit Rakazo":
-      case "Welcome to Rakazo":
-      case "Choose where Rakazo runs.":
-        return label.replace("Rakazo", "XoomHQ");
-      default:
-        return label;
-    }
-  }
-
   /** The page is written in English; it switches to the app's language before it first paints. */
   function translatePage() {
     document.documentElement.lang = lang;
     document.documentElement.dir = bridge?.locale?.dir ?? "ltr";
-    document.title = setupLabel(document.title);
+    document.title = t(document.title);
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
       const text = node.nodeValue.trim();
-      if (text !== "") node.nodeValue = node.nodeValue.replace(text, () => setupLabel(text));
+      if (text !== "") node.nodeValue = node.nodeValue.replace(text, () => t(text));
     }
     for (const element of document.querySelectorAll("[title], [aria-label], [placeholder]")) {
       for (const name of ["title", "aria-label", "placeholder"]) {
         const value = element.getAttribute(name);
-        if (value !== null) element.setAttribute(name, setupLabel(value));
+        if (value !== null) element.setAttribute(name, t(value));
       }
     }
   }
@@ -546,6 +534,8 @@
       if (state === null) throw new Error("Setup is not active");
       defaultLocalUrl = state.defaultLocalUrl;
       cloudUrl = state.cloudUrl;
+      document.querySelector('label[for="mode-cloud"]').hidden = !cloudUrl;
+      if (!cloudUrl) document.getElementById("mode-existing").checked = true;
       if (state.saved !== null) {
         const savedCloud = state.saved.mode === "existing" && state.saved.serverUrl === cloudUrl;
         const mode = savedCloud ? "cloud" : state.saved.mode;
