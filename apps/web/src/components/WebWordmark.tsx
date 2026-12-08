@@ -6,11 +6,10 @@ export function WebWordmark({ size }: { size: "auth" | "sidebar" }) {
       <img
         className={size === "auth" ? "h-auto w-48 max-w-full" : "h-auto w-24 max-w-full"}
         src={webBrand.wordmarkPath}
-        alt="XoomAI"
+        alt={webBrand.name}
         width={960}
-        height={232}
+        height={224}
       />
-      <span className="sr-only">{webBrand.name}</span>
     </span>
   );
 }

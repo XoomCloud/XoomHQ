@@ -35,8 +35,8 @@ In the installed Rakazo stack, use a Compose overlay to set only `services.web.i
 
 ## XoomHQ artwork
 
-The web wordmark comes from [the XoomAI website header](https://xoomai.com.au/images/XoomAI_Horizontal.png).
-The PWA and desktop app icons use [the site's square icon](https://xoomai.com.au/icon.png).
+The web app and desktop setup use the XoomHQ wordmark in `apps/web/public/xoomhq/wordmark.png`.
+The supplied square XoomHQ artwork is used for installed web and desktop app icons.
 
 ## Desktop releases
 

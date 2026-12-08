@@ -173,7 +173,9 @@ it.each(["in", "up"] as const)("offers providers before the email form on %s", a
   expect(provider.className).toContain("w-full");
   expect(emailChoice.dataset.variant).toBe("outline");
   expect(emailChoice.className).toContain("w-full");
-  expect(host.querySelector('[data-testid="web-wordmark"]')?.textContent).toBe("XoomHQ");
+  expect(host.querySelector('[data-testid="web-wordmark"] img')?.getAttribute("alt")).toBe(
+    "XoomHQ",
+  );
   expect(host.querySelector('[data-testid="web-wordmark"] img')?.getAttribute("src")).toBe(
     "/xoomhq/wordmark.png",
   );
@@ -213,7 +215,9 @@ it("shows a configured provider beside the password form and hides the rest", as
   expect(emailChoice.dataset.variant).toBe("outline");
   expect(emailChoice.className).toContain("w-full");
   expect(host.textContent).toContain("Welcome back");
-  expect(host.querySelector('[data-testid="web-wordmark"]')?.textContent).toBe("XoomHQ");
+  expect(host.querySelector('[data-testid="web-wordmark"] img')?.getAttribute("alt")).toBe(
+    "XoomHQ",
+  );
   await act(async () => google.click());
   expect(authClient.signIn.social).toHaveBeenCalledWith(
     expect.objectContaining({ provider: "google" }),
