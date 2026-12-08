@@ -174,6 +174,9 @@ it.each(["in", "up"] as const)("offers providers before the email form on %s", a
   expect(emailChoice.dataset.variant).toBe("outline");
   expect(emailChoice.className).toContain("w-full");
   expect(host.querySelector('[data-testid="web-wordmark"]')?.textContent).toBe("XoomHQ");
+  expect(host.querySelector('[data-testid="web-wordmark"] img')?.getAttribute("src")).toBe(
+    "/xoomhq/wordmark.png",
+  );
   expect(
     provider.compareDocumentPosition(emailChoice) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();

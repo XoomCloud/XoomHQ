@@ -33,6 +33,11 @@ docker build -f apps/web/xoomhq.Dockerfile \
 
 In the installed Rakazo stack, use a Compose overlay to set only `services.web.image` to `xoomhq/web:local`. Match the base image tag to the tested API and worker release. When introducing changes that also affect the server, build and test API, worker and web from the same fork revision before deployment. Publish fork images under your own registry namespace and review migration notes before upgrades.
 
+## XoomHQ artwork
+
+The web wordmark comes from [the XoomAI website header](https://xoomai.com.au/images/XoomAI_Horizontal.png).
+The PWA and desktop app icons use [the site's square icon](https://xoomai.com.au/icon.png).
+
 ## Desktop releases
 
 Use tags in the form `vX.Y.Z` on tested commits from `xoomhq`. The desktop release workflow verifies

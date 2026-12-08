@@ -13,20 +13,35 @@
     );
   }
 
+  // Keep the existing localization keys and brand only the setup window's app labels.
+  function setupLabel(message) {
+    const label = t(message);
+    switch (message) {
+      case "Set up Rakazo":
+      case "Rakazo":
+      case "Quit Rakazo":
+      case "Welcome to Rakazo":
+      case "Choose where Rakazo runs.":
+        return label.replace("Rakazo", "XoomHQ");
+      default:
+        return label;
+    }
+  }
+
   /** The page is written in English; it switches to the app's language before it first paints. */
   function translatePage() {
     document.documentElement.lang = lang;
     document.documentElement.dir = bridge?.locale?.dir ?? "ltr";
-    document.title = t(document.title);
+    document.title = setupLabel(document.title);
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
       const text = node.nodeValue.trim();
-      if (text !== "") node.nodeValue = node.nodeValue.replace(text, () => t(text));
+      if (text !== "") node.nodeValue = node.nodeValue.replace(text, () => setupLabel(text));
     }
     for (const element of document.querySelectorAll("[title], [aria-label], [placeholder]")) {
       for (const name of ["title", "aria-label", "placeholder"]) {
         const value = element.getAttribute(name);
-        if (value !== null) element.setAttribute(name, t(value));
+        if (value !== null) element.setAttribute(name, setupLabel(value));
       }
     }
   }

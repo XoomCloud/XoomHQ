@@ -25,10 +25,14 @@ export function webManifest() {
     display: "standalone",
     background_color: webBrand.darkBackground,
     theme_color: webBrand.darkBackground,
-    // The icons are full-bleed, so the same art also works under a launcher mask.
     icons: [
       ...icons.map((icon) => ({ ...icon, purpose: "any" })),
-      ...icons.map((icon) => ({ ...icon, purpose: "maskable" })),
+      {
+        src: "/xoomhq/icon-maskable.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
     ],
   };
 }

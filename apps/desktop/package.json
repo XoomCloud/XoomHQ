@@ -1,9 +1,9 @@
 {
   "name": "@rakazo/desktop",
-  "productName": "Rakazo",
+  "productName": "XoomHQ",
   "version": "0.20.0",
   "author": {
-    "name": "Rakazo"
+    "name": "XoomHQ"
   },
   "license": "Apache-2.0",
   "type": "module",
@@ -41,7 +41,7 @@
     "appId": "dev.rakazo.desktop",
     "protocols": [
       {
-        "name": "Rakazo",
+        "name": "XoomHQ",
         "schemes": [
           "rakazo"
         ]
@@ -78,14 +78,14 @@
       "main": "dist/launch.js"
     },
     "mac": {
-      "icon": "../../packages/ui-tokens/assets/Rakazo.icon",
+      "icon": "assets/icon-macos.png",
       "category": "public.app-category.productivity",
       "x64ArchFiles": "{**/node_modules/@koromix/koffi-darwin-*/darwin_*/koffi.node,**/node_modules/@oxc-parser/binding-darwin-*/parser.darwin-*.node}",
       "entitlements": "assets/entitlements.mac.plist",
       "entitlementsInherit": "assets/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Rakazo uses the microphone for dictation and voice calls with your bots.",
-        "NSSpeechRecognitionUsageDescription": "Rakazo turns what you say into text for dictation and voice calls with your bots."
+        "NSMicrophoneUsageDescription": "XoomHQ uses the microphone for dictation and voice calls with your bots.",
+        "NSSpeechRecognitionUsageDescription": "XoomHQ turns what you say into text for dictation and voice calls with your bots."
       },
       "extraResources": [
         {
@@ -156,7 +156,7 @@
         "confinement": "strict",
         "grade": "stable",
         "summary": "Persistent AI teammates that do real work",
-        "description": "Rakazo gives you AI teammates that keep working across your chats, bots and Library. Bring your own keys and model, or connect to your own server.",
+        "description": "XoomHQ gives you AI teammates that keep working across your chats, bots and Library. Bring your own keys and model, or connect to your own server.",
         "plugs": [
           "home",
           "network",

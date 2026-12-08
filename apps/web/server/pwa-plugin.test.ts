@@ -55,12 +55,11 @@ describe("PWA build", () => {
       background_color: webBrand.darkBackground,
       theme_color: webBrand.darkBackground,
     });
-    expect(manifest.icons.filter((icon) => icon.purpose === "maskable")).toHaveLength(2);
+    expect(manifest.icons.filter((icon) => icon.purpose === "maskable")).toHaveLength(1);
     expect(manifest.icons.map((icon) => icon.src)).toEqual([
       "/xoomhq/icon-192.png",
       "/xoomhq/icon-512.png",
-      "/xoomhq/icon-192.png",
-      "/xoomhq/icon-512.png",
+      "/xoomhq/icon-maskable.png",
     ]);
   });
 });
