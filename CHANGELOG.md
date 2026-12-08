@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-08
+
+### Added
+
+- Start named threads under each bot to keep separate conversations organized.
+- Dictate messages and talk to bots from a web browser with voice services configured.
+- Set an organization-wide default model connection so staff can use a shared API connection.
+
+### Changed
+
+- The web and desktop apps use the official XoomAI logo and app icon.
+- The desktop app checks XoomHQ GitHub Releases for updates.
+
+### Self-host upgrade notes
+
+- Run the database migrations when upgrading the API and worker to enable bot threads and organization model defaults.
+- Compose installs enable calls by default. Set `PHONE_CALLS_ENABLED=false` to keep calls off.
+- Install the first signed XoomHQ desktop release to join the XoomHQ update channel.
+
 ## [0.20.0] - 2026-12-03
 
 ### Security
