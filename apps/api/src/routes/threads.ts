@@ -24,10 +24,12 @@ import {
   answerToolQuestion,
   appendEventInTransaction,
   createExternalConversationRepos,
+  createRepos,
   createThreadMessageInTransaction,
   IsolationError,
   isUniqueViolation,
   loadMessageAuthor,
+  lockSpaceForContentCreation,
   lockSpaceGroup,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   touchGroupUpdatedAt,
@@ -144,6 +146,62 @@ export function threadsRoutes(ctx: RouterContext) {
   };
   return {
     threads: {
+      listBotThreads: authed.threads.listBotThreads.handler(
+        async ({ context: { actor }, input }) => {
+          const bot = await createRepos(deps.prisma).getBot(actor, input.botId, {
+            includeArchived: true,
+          });
+          const where = { conversationBotId: bot.id, spaceId: actor.spaceId };
+          if (input.before) {
+            await resolveThreadTarget(
+              deps.prisma,
+              actor,
+              { botId: bot.id, threadId: input.before },
+              {
+                includeArchived: true,
+              },
+            );
+          }
+          const pageSize = 30;
+          const rows = await deps.prisma.thread.findMany({
+            where,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            ...(input.before ? { skip: 1, cursor: { id: input.before } } : {}),
+            take: pageSize + 1,
+            select: { id: true, conversationTitle: true },
+          });
+          const page = rows.slice(0, pageSize);
+          return {
+            threads: page.map(({ id, conversationTitle }) => ({
+              id,
+              title: conversationTitle ?? "",
+            })),
+            nextCursor: rows.length > pageSize ? page.at(-1)?.id : undefined,
+          };
+        },
+      ),
+      createBotThread: authed.threads.createBotThread.handler(
+        async ({ context: { actor }, input }) => {
+          return deps.prisma.$transaction(async (tx) => {
+            await lockSpaceForContentCreation(tx, actor);
+            const bot = await tx.bot.findFirst({
+              where: { id: input.botId, spaceId: actor.spaceId, archivedAt: null },
+              select: { id: true },
+            });
+            if (!bot) throw new ORPCError("NOT_FOUND");
+            const thread = await tx.thread.create({
+              data: {
+                spaceId: actor.spaceId,
+                userId: actor.userId,
+                conversationBotId: bot.id,
+                conversationTitle: input.title,
+              },
+              select: { id: true },
+            });
+            return { id: thread.id, title: input.title };
+          });
+        },
+      ),
       head: authed.threads.head.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
         return threadHead(deps.prisma, target);

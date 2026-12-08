@@ -1329,6 +1329,7 @@ model Bot {
   updatedAt         DateTime          @updatedAt
   thread            Thread?           @relation("BotThread")
   helperThreads     Thread[]          @relation("BotHelperThreads")
+  conversationThreads Thread[]       @relation("BotConversations")
   computerId        String?
   computer          Computer?         @relation(fields: [computerId], references: [id], onDelete: SetNull)
   computerSwitching Boolean           @default(false)
@@ -1455,6 +1456,9 @@ model Thread {
   space                       Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   botId                       String?    @unique
   bot                         Bot?       @relation("BotThread", fields: [botId], references: [id], onDelete: Cascade)
+  conversationBotId           String?
+  conversationBot             Bot?       @relation("BotConversations", fields: [conversationBotId], references: [id], onDelete: Cascade)
+  conversationTitle           String?
   helperBotId                 String?
   helperBot                   Bot?       @relation("BotHelperThreads", fields: [helperBotId], references: [id], onDelete: Cascade)
   groupId                     String?    @unique
@@ -1481,6 +1485,7 @@ model Thread {
   @@index([spaceId])
   @@index([spaceId, userId])
   @@index([helperBotId])
+  @@index([conversationBotId, createdAt, id])
   @@map("threads")
 }
 

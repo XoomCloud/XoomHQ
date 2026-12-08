@@ -67,6 +67,15 @@ const externalConversationTarget = z.object({ externalConversationId: Id });
 
 export const threadsRpc = {
   threads: {
+    listBotThreads: oc.input(z.object({ botId: Id, before: Id.optional() })).output(
+      z.object({
+        threads: z.array(z.object({ id: Id, title: z.string() })),
+        nextCursor: Id.optional(),
+      }),
+    ),
+    createBotThread: oc
+      .input(z.object({ botId: Id, title: z.string().trim().min(1).max(80) }))
+      .output(z.object({ id: Id, title: z.string() })),
     head: oc.input(threadTarget).output(
       z.object({
         threadId: Id,

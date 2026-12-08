@@ -177,17 +177,26 @@ const displayLink = {
 export const rpc: RpcClient = createORPCClient(displayLink);
 
 /** Keep late async follow-up requests in the shell's original auth boundary. */
-export function createSpaceRpc(spaceId: string | null): typeof rpc {
+export function createSpaceRpc(
+  spaceId: string | null,
+  conversation?: { botId: string; threadId: string },
+): typeof rpc {
   return createORPCClient({
-    call: (path, input, options) =>
-      displayLink.call(path, input, {
+    call: (path, input, options) => {
+      const target = input as { botId?: string; threadId?: string } | undefined;
+      const scopedInput =
+        conversation && path[0] === "threads" && target?.botId === conversation.botId
+          ? { ...target, threadId: conversation.threadId }
+          : input;
+      return displayLink.call(path, scopedInput, {
         ...options,
         // A call that names its own space (e.g. renaming another space's section) keeps it.
         context: {
           ...options.context,
           spaceId: options.context.spaceId === undefined ? spaceId : options.context.spaceId,
         },
-      }),
+      });
+    },
   });
 }
 

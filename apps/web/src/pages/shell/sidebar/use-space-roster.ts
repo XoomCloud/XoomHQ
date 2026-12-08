@@ -338,6 +338,7 @@ export function useSpaceBootstrap({
   startChat,
   botId,
   groupId,
+  conversationThreadId,
   chat,
   navigate,
   redirectKeepingOverlay,
@@ -352,6 +353,7 @@ export function useSpaceBootstrap({
   startChat: ChatTarget | undefined;
   botId: string | undefined;
   groupId: string | undefined;
+  conversationThreadId?: string;
   chat: ChatTarget | undefined;
   navigate: Navigation["navigate"];
   redirectKeepingOverlay: Navigation["redirectKeepingOverlay"];
@@ -454,7 +456,7 @@ export function useSpaceBootstrap({
           setInitialBotsLoaded(true);
         }
         // A seeded shell already loads its chat live; this older copy must not replace it.
-        if (!seed && !groupId && bootstrap.thread) {
+        if (!seed && !groupId && !conversationThreadId && bootstrap.thread) {
           bootstrappedThread.current = bootstrap.thread;
           commitSnapshot(bootstrap.thread);
           commitComputer(bootstrap.thread.computer ?? null);

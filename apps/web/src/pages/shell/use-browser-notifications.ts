@@ -34,7 +34,7 @@ type ChatAlertOptions = {
   activeGroupId: RefObject<string | undefined>;
   openChat: (
     chat: Pick<ChatAlert, "botId" | "groupId"> &
-      Partial<Pick<ChatAlert, "spaceId" | "externalConversationId">>,
+      Partial<Pick<ChatAlert, "spaceId" | "externalConversationId" | "conversationThreadId">>,
   ) => void;
   /** The signed-in person, whose own messages never notify them. */
   meId: string | undefined;

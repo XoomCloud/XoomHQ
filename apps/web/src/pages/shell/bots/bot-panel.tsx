@@ -109,7 +109,7 @@ export function BotSettings({
     disabledBuiltinTools?: string[];
   }) => Promise<void>;
   onExport: () => Promise<void>;
-  onClear: () => void;
+  onClear?: () => void;
 }) {
   const { t } = useLingui();
   const ids = useId();
@@ -554,9 +554,11 @@ export function BotSettings({
               >
                 <Trans>Export</Trans>
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onClick={onClear}>
-                <Trans>Clear conversation</Trans>
-              </DropdownMenuItem>
+              {onClear ? (
+                <DropdownMenuItem variant="destructive" onClick={onClear}>
+                  <Trans>Clear conversation</Trans>
+                </DropdownMenuItem>
+              ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
           {headerButtons}

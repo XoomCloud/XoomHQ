@@ -48,6 +48,8 @@ vi.mock("../../../components/billing/SubscriptionGate", () => ({
   useBilling: () => ({ status: billing.status, showPlans: () => undefined }),
 }));
 
+vi.mock("./bot-threads", () => ({ BotThreads: () => <button type="button">Threads</button> }));
+
 import { ChatHeader } from "./chat-header";
 
 let container: HTMLDivElement;

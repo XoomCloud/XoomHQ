@@ -82,7 +82,9 @@ export function ChatComposerArea({
       bot: t`Bot`,
     });
   const replyTargetName = replyTarget ? authorOf(replyTarget) : undefined;
-  const chatKey = inGroup ? `group:${groupId}` : `bot:${active?.id}`;
+  const chatKey = inGroup
+    ? `group:${groupId}`
+    : `bot:${("threadId" in artifactTarget && artifactTarget.threadId) || active?.id}`;
   return (
     // Let messages continue behind the composer's rounded top corners.
     <div className="pointer-events-none relative z-30 -mt-7">

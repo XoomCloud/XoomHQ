@@ -14,6 +14,7 @@ export const ChatAlertSchema = z.object({
   botId: Id,
   threadId: Id,
   groupId: Id.optional(),
+  conversationThreadId: Id.optional(),
   /** Set when the thread is a team-chat conversation's, which opens on its own page. */
   externalConversationId: Id.optional(),
 });
@@ -57,6 +58,7 @@ export const ThreadSnapshotSchema = z.object({
   cursor: z.number().int().min(-1),
   messages: z.array(ThreadMessageSchema),
   olderCursor: z.number().int().nonnegative().nullable(),
+  conversationTitle: z.string().optional(),
   botId: Id.optional(),
   groupId: Id.optional(),
   groupName: z.string().optional(),

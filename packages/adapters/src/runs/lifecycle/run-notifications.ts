@@ -34,6 +34,7 @@ async function runNotice(
   enabled: boolean;
   groupId: string | null;
   externalConversationId?: string | null;
+  conversationThreadId?: string;
   bot?: { id: string; name: string; color: string; avatarSet: string };
 }> {
   // A routine carries its own notify setting, which decides on its failures.
@@ -49,7 +50,7 @@ async function runNotice(
     },
     select: {
       bot: { select: { id: true, name: true, color: true, avatarSet: true, notifyOnFinish: true } },
-      thread: { select: { groupId: true, externalConversationId: true } },
+      thread: { select: { groupId: true, externalConversationId: true, conversationBotId: true } },
     },
   });
   if (!source) return { enabled: false, groupId: null };
@@ -57,6 +58,7 @@ async function runNotice(
     enabled: routine ? routine.notify : Boolean(source.thread.groupId || source.bot.notifyOnFinish),
     groupId: source.thread.groupId,
     externalConversationId: source.thread.externalConversationId,
+    conversationThreadId: source.thread.conversationBotId ? run.threadId : undefined,
     bot: source.bot,
   };
 }
@@ -112,6 +114,7 @@ export async function notifyRun(
     message,
     groupId: notice.groupId,
     externalConversationId: notice.externalConversationId,
+    conversationThreadId: notice.conversationThreadId,
     bot: notice.bot,
     retryOnFailure: options.retryOnFailure,
   });
@@ -190,6 +193,7 @@ async function deliverChatNotice(
     message: NotificationMessage;
     groupId: string | null;
     externalConversationId?: string | null;
+    conversationThreadId?: string;
     bot?: { id: string; name: string; color: string; avatarSet: string };
     retryOnFailure?: boolean;
   },
@@ -214,6 +218,7 @@ async function deliverChatNotice(
       message,
       groupId,
       input.externalConversationId,
+      input.conversationThreadId,
     );
   }
   const notifications = deps.notifications;
@@ -269,6 +274,7 @@ export function publishChatAlert(
   groupId: string | null,
   /** A team-chat conversation's thread, whose page answers what its runs ask. */
   externalConversationId?: string | null,
+  conversationThreadId?: string,
 ) {
   void (async () =>
     events?.publishChatAlert?.(run.userId, {
@@ -279,6 +285,7 @@ export function publishChatAlert(
       botId: message.botId,
       threadId: message.threadId,
       ...(groupId ? { groupId } : {}),
+      ...(conversationThreadId ? { conversationThreadId } : {}),
       // Only a question goes to that page: it answers asks, and only the run's own person sees it.
       ...(externalConversationId && message.kind === "help" ? { externalConversationId } : {}),
     }))().catch((error) => getLogger().error("chat alert publish", error));
