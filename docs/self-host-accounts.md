@@ -229,6 +229,7 @@ OIDC_SCOPES=openid email profile
 AUTH_PASSWORD_ENABLED=true
 OIDC_ALLOW_SIGNUP_BYPASS=false
 OIDC_EMAIL_VERIFIED_CLAIM=
+OIDC_REAUTHENTICATION_ENABLED=true
 OIDC_AUTHORIZATION_PARAMS=
 ```
 
@@ -281,6 +282,11 @@ that callback grants proof to the resulting session, expiring five minutes after
 authentication (callback delays do not extend it). Its verified
 ID token must contain an `auth_time` consistent with that request (allowing 60 seconds of
 clock skew) and less than five minutes old. Missing, stale or invalid claims fail closed.
+Set `OIDC_REAUTHENTICATION_ENABLED=false` if your issuer brokers authentication but cannot
+require a fresh sign-in at the upstream provider. Ordinary sign-in and linking still work.
+Sensitive actions use a local password or email verification, so configure transactional
+email for passwordless accounts.
+
 OAuth callbacks are single-use, including concurrent requests. Password verification and
 emailed deletion codes remain available. Submit deletion codes through the account settings
 or the CSRF-protected `POST /api/auth/delete-user` endpoint; the GET deletion callback is disabled.

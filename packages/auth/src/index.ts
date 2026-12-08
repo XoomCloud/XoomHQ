@@ -530,6 +530,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         env.oidc?.name,
         env.oidc?.issuer,
         env.passwordAuth !== false,
+        env.oidc?.reauthenticationEnabled !== false,
       ),
       identityConfirmation(env.email, emailLocaleOf),
       ...(discovery ? [discovery.plugin] : []),
@@ -594,7 +595,9 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           typeof providerId === "string" &&
           ctx.body?.additionalData?.reauthenticate === true
         ) {
-          if (providerId !== "oidc") throw new APIError("FORBIDDEN");
+          if (providerId !== "oidc" || env.oidc?.reauthenticationEnabled === false) {
+            throw new APIError("FORBIDDEN");
+          }
           const session = await sessionForAuthHook(ctx);
           if (!session || isMessagingEmail(session.user.email)) throw new APIError("UNAUTHORIZED");
           const accounts = await ctx.context.internalAdapter.findAccounts(session.user.id);

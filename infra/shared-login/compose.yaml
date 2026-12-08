@@ -1,0 +1,28 @@
+services:
+  dex:
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+    command: [dex, serve, /etc/dex/shared-login.json]
+    environment:
+      DEX_CONFIG_DISALLOW_UNKNOWN_FIELDS: "true"
+      DEX_CONTINUE_ON_CONNECTOR_FAILURE: "false"
+    env_file:
+      - path: broker.env
+        format: raw
+    ports:
+      - "127.0.0.1:5556:5556"
+    volumes:
+      - type: bind
+        source: ./dex.json
+        target: /etc/dex/shared-login.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - state:/var/dex
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+volumes:
+  state:

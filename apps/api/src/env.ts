@@ -257,6 +257,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     "AUTH_PASSWORD_ENABLED",
     "AUTH_BREACHED_PASSWORD_CHECK_ENABLED",
     "OIDC_ALLOW_SIGNUP_BYPASS",
+    "OIDC_REAUTHENTICATION_ENABLED",
   ]) {
     const value = source[key];
     if (value && !["true", "false"].includes(value))
@@ -298,6 +299,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
             .split(/[\s,]+/)
             .filter(Boolean),
           allowSignupBypass: source.OIDC_ALLOW_SIGNUP_BYPASS === "true",
+          reauthenticationEnabled: source.OIDC_REAUTHENTICATION_ENABLED !== "false",
           emailVerifiedClaim: optional(source.OIDC_EMAIL_VERIFIED_CLAIM),
           authorizationParams: oidcAuthorizationParams(source.OIDC_AUTHORIZATION_PARAMS),
         }
