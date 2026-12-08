@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   switchToSavedServer: vi.fn(),
 }));
 vi.mock("electron", () => ({
-  app: { name: "Rakazo" },
+  app: { name: "XoomHQ" },
   dialog: { showMessageBox: mocks.showMessageBox },
   Menu: {
     buildFromTemplate: (template: MenuItemConstructorOptions[]) => {
@@ -22,7 +22,6 @@ vi.mock("electron", () => ({
     setApplicationMenu: () => {},
   },
 }));
-vi.mock("../i18n.js", () => ({ t: (text: string) => text, desktopLocale: () => "en" }));
 vi.mock("../setup/setup-window.js", () => ({
   leftBehindStopSettled: mocks.leftBehindStopSettled,
   destroySetupWindow: vi.fn(),
@@ -175,7 +174,7 @@ describe("the Check for Updates menu item", () => {
     desktop.mainWindow = windowStub({ visible: false }) as unknown as BrowserWindow;
     await checkForUpdates();
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ message: "Rakazo is up to date." }),
+      expect.objectContaining({ message: "XoomHQ is up to date." }),
     );
   });
 
@@ -186,7 +185,7 @@ describe("the Check for Updates menu item", () => {
     await checkForUpdates();
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
       setup,
-      expect.objectContaining({ message: "Rakazo is up to date." }),
+      expect.objectContaining({ message: "XoomHQ is up to date." }),
     );
   });
 
@@ -197,7 +196,7 @@ describe("the Check for Updates menu item", () => {
     }) as unknown as BrowserWindow;
     await checkForUpdates();
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ message: "Rakazo is up to date." }),
+      expect.objectContaining({ message: "XoomHQ is up to date." }),
     );
   });
 
@@ -207,7 +206,7 @@ describe("the Check for Updates menu item", () => {
     await checkForUpdates();
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
       main,
-      expect.objectContaining({ message: "Rakazo is up to date." }),
+      expect.objectContaining({ message: "XoomHQ is up to date." }),
     );
   });
 });

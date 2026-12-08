@@ -42,6 +42,7 @@ const result = await build({
     "process.env.RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY": JSON.stringify(
       process.env.RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY ?? "",
     ),
+    "process.env.XOOMHQ_PACKAGED_CLOUD_URL": JSON.stringify(process.env.XOOMHQ_CLOUD_URL ?? ""),
     "process.env.RAKAZO_DESKTOP_RELEASE": JSON.stringify(process.env.RAKAZO_DESKTOP_RELEASE ?? ""),
     // Self-hosted builds associated with their own passkey domain (see src/main/auth/passkeys.ts).
     "process.env.RAKAZO_PASSKEY_RP_ID": JSON.stringify(process.env.RAKAZO_PASSKEY_RP_ID ?? ""),
@@ -72,6 +73,7 @@ await build({
   },
   external: ["electron", "electron-updater", "koffi", "@sentry/electron"],
   define: {
+    "process.env.XOOMHQ_PACKAGED_CLOUD_URL": JSON.stringify(process.env.XOOMHQ_CLOUD_URL ?? ""),
     "process.env.RAKAZO_DESKTOP_RELEASE": JSON.stringify(process.env.RAKAZO_DESKTOP_RELEASE ?? ""),
   },
 });

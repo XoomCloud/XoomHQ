@@ -6,7 +6,6 @@ import { installRendererRecovery } from "./renderer-recovery.js";
 
 const mocks = vi.hoisted(() => ({ showMessageBox: vi.fn(), reportDesktopError: vi.fn() }));
 vi.mock("electron", () => ({ dialog: { showMessageBox: mocks.showMessageBox } }));
-vi.mock("../i18n.js", () => ({ t: (message: string) => message }));
 vi.mock("../system/monitoring.js", () => ({ reportDesktopError: mocks.reportDesktopError }));
 
 function windowFixture() {
@@ -63,7 +62,7 @@ describe("renderer recovery", () => {
     expect(contents.reload).toHaveBeenCalledTimes(2);
     expect(mocks.showMessageBox).toHaveBeenCalledExactlyOnceWith(
       win,
-      expect.objectContaining({ message: "Rakazo stopped unexpectedly.", buttons: ["Reload"] }),
+      expect.objectContaining({ message: "XoomHQ stopped unexpectedly.", buttons: ["Reload"] }),
     );
   });
 

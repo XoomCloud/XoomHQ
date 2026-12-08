@@ -17,7 +17,9 @@ let writtenLocale: string | null = null;
 let saving: Promise<void> = Promise.resolve();
 
 export function t(message: string, values?: Record<string, string | number>): string {
-  return translate(desktopMessages(), message, values);
+  // Keep upstream localization keys so existing language packs keep working.
+  const label = translate(desktopMessages(), message).replaceAll("Rakazo", "XoomHQ");
+  return translate(undefined, label, values);
 }
 
 export function desktopLocale(): DesktopLocale {
