@@ -1,5 +1,4 @@
 import { Trans } from "@lingui/react/macro";
-import type { Bot } from "@rakazo/contracts";
 import { DEFAULT_NEW_BOT_AVATAR_SET, hasLab } from "@rakazo/contracts";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { Button } from "@rakazo/ui-web";
@@ -63,6 +62,7 @@ import { SidebarRoster } from "./shell/sidebar/sidebar-roster";
 import { SnoozedChats } from "./shell/sidebar/snoozed-chats";
 import { useChatSnooze } from "./shell/sidebar/use-chat-snooze";
 import { useMobileSidebar } from "./shell/sidebar/use-mobile-sidebar";
+import { useOpenBotThreads } from "./shell/sidebar/use-open-bot-threads";
 import { useSidebarExpansion } from "./shell/sidebar/use-sidebar-expansion";
 import { useSidebarSearch } from "./shell/sidebar/use-sidebar-search";
 import { useSidebarView } from "./shell/sidebar/use-sidebar-view";
@@ -241,6 +241,7 @@ function SpaceShell({
       rpc,
       activeBotId,
       activeGroupId,
+      conversationThreadId,
       notificationSounds: me?.chatPreferences?.notificationSounds,
       openChat: (alert) => {
         setMobileSidebarOpen(false);
@@ -260,7 +261,8 @@ function SpaceShell({
   });
   const read = useChatRead({
     rpc,
-    active: conversationThreadId ? undefined : active,
+    active,
+    conversationThreadId,
     groupId,
     activeGroup,
     setBots,
@@ -411,6 +413,12 @@ function SpaceShell({
     meId: userId,
   });
   const { activeSnapshot, transcript, composerRunning } = view;
+  const openThreads = useOpenBotThreads(
+    bootstrapMe,
+    conversationThreadId,
+    activeSnapshot,
+    navigate,
+  );
   const { composerMentionTargets, footerLogos, setFooterLogos } = useComposerMentions({
     rpc,
     queries,
@@ -560,9 +568,7 @@ function SpaceShell({
     addQuote: composer.addQuote,
     focusComposer,
     quoteBlocked: computerOpen || mobileSidebarOpen || Boolean(isMobileSidebar && panel),
-    markBotUnread: conversationThreadId
-      ? (botId, messageId) => threadRpc.threads.markUnread({ botId, messageId })
-      : read.markBotUnread,
+    markBotUnread: (id, messageId) => read.markBotUnread(id, messageId, conversationThreadId),
     markGroupUnreadFrom: read.markGroupUnreadFrom,
   });
   const openPeerMessages = useCallback(
@@ -590,20 +596,17 @@ function SpaceShell({
     setOverlay,
     openSettings,
   });
-  const { renameSpace, removeSpace, leftSpace } = useSpaceActions({
-    rpc,
-    alive,
-    setSpaces,
-    refreshBots,
-    bootstrapMe,
-    closePanel: () => setPanel(null),
-  });
-  function openCreatedBot(bot: Bot) {
-    roster.addCreatedBot(bot);
-    navigate(`/app/${bot.id}`);
-    setPanel(null);
-  }
-
+  const { renameSpace, removeSpace, leftSpace, openCreatedBot, openBotFromOverlay } =
+    useSpaceActions({
+      rpc,
+      alive,
+      setSpaces,
+      refreshBots,
+      bootstrapMe,
+      closePanel: () => setPanel(null),
+      addCreatedBot: roster.addCreatedBot,
+      openBot,
+    });
   async function createBot(input: CreateBotDialogInput, client: RpcClient) {
     const isFirstBot = botsRef.current.length === 0;
     const bot = await client.bots.create({ ...input, notifyOnFinish: true });
@@ -703,6 +706,7 @@ function SpaceShell({
             chatMenu={chatMenu}
             reorderRosterBot={roster.reorderRosterBot}
             activeSnapshot={activeSnapshot}
+            threads={openThreads}
           />
         }
         archived={
@@ -764,6 +768,7 @@ function SpaceShell({
         composer={
           <ChatComposerArea
             composer={composer}
+            conversationThreadId={conversationThreadId}
             inGroup={inGroup}
             groupId={groupId}
             active={active}
@@ -920,10 +925,7 @@ function SpaceShell({
           stdioEnabled={bootstrapMe?.mcpStdioEnabled === true}
           messagingEnabled={messagingSurfaceEnabled}
           onConnectedAppsChange={setFooterLogos}
-          onOpenBot={(bot) => {
-            openCreatedBot(bot);
-            void bestEffort("refresh bots after opening one", refreshBots());
-          }}
+          onOpenBot={openBotFromOverlay}
         />
       </Suspense>
       <Suspense fallback={null}>
@@ -950,10 +952,7 @@ function SpaceShell({
           active={active}
           peerBot={view.resolveBot}
           openNewSpace={() => dialogs.setNewSpaceOpen(true)}
-          onOpenBot={(bot) => {
-            openCreatedBot(bot);
-            void bestEffort("refresh bots after opening one", refreshBots());
-          }}
+          onOpenBot={openBotFromOverlay}
         />
       </Suspense>
       <KeyboardShortcutsDialog

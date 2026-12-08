@@ -22,10 +22,12 @@ import {
   CircleAlert,
   Globe,
   Lock,
+  MessagesSquare,
   Pencil,
   Settings,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import {
@@ -39,6 +41,7 @@ import { ChatMenu } from "../chat/chat-context-menu";
 import { useRedrawAtMidnight } from "../chat/use-redraw-at-midnight";
 import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
 import type { sidebarGroupsForSpaces } from "./space-sidebar";
+import type { useOpenBotThreads } from "./use-open-bot-threads";
 
 export function SidebarRoster({
   sidebarGroups,
@@ -66,6 +69,7 @@ export function SidebarRoster({
   chatMenu,
   reorderRosterBot,
   activeSnapshot,
+  threads,
   mini = false,
 }: {
   sidebarGroups: ReturnType<
@@ -95,6 +99,7 @@ export function SidebarRoster({
   chatMenu: ChatMenuState;
   reorderRosterBot: (sourceId: string, targetId: string, groupBotIds: string[]) => void;
   activeSnapshot: ThreadSnapshot | null;
+  threads: ReturnType<typeof useOpenBotThreads>;
   mini?: boolean;
 }) {
   useRedrawAtMidnight();
@@ -110,7 +115,7 @@ export function SidebarRoster({
           ? t`Settings for ${group.spaceName}`
           : null;
         const chatCount = collapsed ? group.bots.length : 0;
-        const tiles = group.tiles && !mini;
+        const tiles = group.tiles && !mini && !groupBotIds.some((id) => threads.byBot.has(id));
         const headerDropTarget: RosterDropTarget | null =
           group.spaceId === bootstrapMe?.spaceId &&
           !group.emptySpaceId &&
@@ -258,7 +263,10 @@ export function SidebarRoster({
             >
               {group.bots.map((item) => {
                 const selected =
-                  (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
+                  (item.kind === "bot" &&
+                    !inGroup &&
+                    !threads.activeId &&
+                    active?.id === item.chat.id) ||
                   (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
                 const compact = botsSidebarDensity === "compact";
                 const workStatusLabel =
@@ -598,6 +606,51 @@ export function SidebarRoster({
                         chatTrigger
                       )}
                     </ChatMenu>
+                    {!mini && item.kind === "bot"
+                      ? threads.byBot.get(item.chat.id)?.map((thread) => (
+                          <ContextMenu key={thread.id}>
+                            <ContextMenuTrigger
+                              render={<button type="button" />}
+                              aria-current={thread.id === threads.activeId ? "page" : undefined}
+                              data-sidebar-thread={thread.id}
+                              data-roster-unread={thread.unread ? "true" : undefined}
+                              className="ms-5 flex w-[calc(100%-1.25rem)] min-w-0 items-center gap-2 rounded-lg py-1.5 ps-2.5 pe-3 text-start text-body-sm text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground data-[roster-unread=true]:font-medium data-[roster-unread=true]:text-foreground"
+                              onClick={() =>
+                                openSpaceChat(
+                                  item.chat.spaceId,
+                                  `/app/${item.chat.id}?thread=${encodeURIComponent(thread.id)}`,
+                                )
+                              }
+                              onContextMenu={(event) => event.currentTarget.focus()}
+                            >
+                              <MessagesSquare size={14} className="shrink-0" aria-hidden="true" />
+                              <span className="flex-1 truncate" dir="auto">
+                                {thread.title}
+                              </span>
+                              {thread.unread ? (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    className="size-2 shrink-0 rounded-full bg-unread"
+                                    data-roster-unread-dot
+                                  />
+                                  <span className="sr-only">
+                                    <Trans>Unread</Trans>
+                                  </span>
+                                </>
+                              ) : null}
+                            </ContextMenuTrigger>
+                            <ContextMenuContent>
+                              <ContextMenuItem
+                                onClick={() => threads.close(item.chat.id, thread.id)}
+                              >
+                                <X aria-hidden="true" />
+                                <Trans>Close thread</Trans>
+                              </ContextMenuItem>
+                            </ContextMenuContent>
+                          </ContextMenu>
+                        ))
+                      : null}
                   </div>
                 );
               })}

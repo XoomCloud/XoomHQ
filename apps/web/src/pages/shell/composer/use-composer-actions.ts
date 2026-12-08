@@ -460,10 +460,11 @@ export function useComposerActions({
       mentions: ComposerMention[],
       clientNonce: string,
       imageHandling?: "file",
+      inNewThread?: true,
     ) => {
       const initialBotTarget = activeBotId.current;
       const initialGroupTarget = activeGroupId.current;
-      if ((!initialBotTarget && !initialGroupTarget) || sending) return false;
+      if ((!initialBotTarget && !initialGroupTarget) || sendingRef.current || sending) return false;
       const selectionAtSend = chatSelection.current;
       const originStillOpen = () => chatSelection.current === selectionAtSend;
       const editsAtSend = draftEdits.current;
@@ -485,6 +486,10 @@ export function useComposerActions({
       );
       const groupTarget = plan.rerouteGroupId ?? initialGroupTarget;
       const botTarget = reroutedToGroup ? undefined : initialBotTarget;
+      if (inNewThread && (conversationThreadId || !botTarget || groupTarget || !plan.shouldSend)) {
+        setSendError(t`Send a message to this bot to start a thread.`);
+        return false;
+      }
       if (
         plan.shouldSend &&
         (groupTarget || botsRef.current.find((bot) => bot.id === botTarget)?.notifyOnFinish)
@@ -494,7 +499,7 @@ export function useComposerActions({
       }
       // The open page rides only on text this chat sends, never on a group or routine-only send.
       const fromPage =
-        plan.shouldSend && !reroutedToGroup
+        plan.shouldSend && !reroutedToGroup && !inNewThread
           ? pageSession.send(plan.trimmed, activeSnapshot?.messages ?? [], replyAtSend?.id)
           : { text: plan.trimmed, replyToMessageId: undefined };
       const trimmed = fromPage.text.trim();
@@ -519,6 +524,7 @@ export function useComposerActions({
       if (
         plan.shouldSend &&
         !reroutedToGroup &&
+        !inNewThread &&
         attachments.length === 0 &&
         (pendingText || sentQuotes.length) &&
         messageTextFits(pendingText)
@@ -589,6 +595,14 @@ export function useComposerActions({
           const limit = new Intl.NumberFormat(i18n.locale).format(THREAD_MESSAGE_TEXT_MAX_LENGTH);
           throw new Error(t`Messages can be up to ${limit} characters.`);
         }
+        const newThread = inNewThread
+          ? await rpc.threads.createBotThread({
+              botId: botTarget!,
+              title: draftThreadTitle(plan.trimmed || attachments[0]?.file.name || t`New thread`),
+              clientNonce,
+            })
+          : undefined;
+        const destinationThreadId = newThread?.id ?? conversationThreadId;
         const artifactIds: string[] = [];
         const uploaded =
           uploadedSendArtifacts.current.get(clientNonce) ?? new WeakMap<File, string>();
@@ -609,7 +623,7 @@ export function useComposerActions({
           // (an edited draft) gets back the artifact this upload already made.
           // Scoped to the target: a retry rerouted to a group uploads afresh
           // rather than replaying another chat's artifact.
-          const uploadNonce = `attachment:${groupTarget ?? botTarget}:${pending.id}`;
+          const uploadNonce = `attachment:${groupTarget ?? destinationThreadId ?? botTarget}:${pending.id}`;
           const artifact = await rpc.artifacts.create(
             groupTarget
               ? {
@@ -621,6 +635,7 @@ export function useComposerActions({
                 }
               : {
                   botId: botTarget!,
+                  ...(destinationThreadId ? { threadId: destinationThreadId } : {}),
                   name: pending.file.name,
                   mimeType,
                   contentBase64,
@@ -631,17 +646,22 @@ export function useComposerActions({
           artifactIds.push(artifact.id);
         }
         const payload = {
-          ...(groupTarget ? { groupId: groupTarget } : { botId: botTarget! }),
+          ...(groupTarget
+            ? { groupId: groupTarget }
+            : {
+                botId: botTarget!,
+                ...(destinationThreadId ? { threadId: destinationThreadId } : {}),
+              }),
           clientNonce,
           imageHandling: imageHandling ?? "confirm",
           text: trimmed || undefined,
           mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
           artifactIds: artifactIds.length ? artifactIds : undefined,
           replyToMessageId:
-            reroutedToGroup || sentQuotes.length
+            inNewThread || reroutedToGroup || sentQuotes.length
               ? undefined
               : (replyToMessageId ?? replyAtSend?.id),
-          replyQuotes: sentQuotes.length ? sentQuotes : undefined,
+          replyQuotes: !inNewThread && sentQuotes.length ? sentQuotes : undefined,
           fromPage: !reroutedToGroup && replyToMessageId ? true : undefined,
         } as const;
         // The routines run in the same server operation as the message: both or neither.
@@ -650,7 +670,7 @@ export function useComposerActions({
           : await rpc.threads.send(payload);
         accepted = true;
         settlePendingSend(sent?.seq);
-        if (sent && botTarget && activeBotId.current === botTarget) {
+        if (sent && !newThread && botTarget && activeBotId.current === botTarget) {
           updateSnapshot((current) =>
             applyThreadSendReceipt(
               current,
@@ -673,6 +693,11 @@ export function useComposerActions({
         );
         // Refresh sidebar status even when a bot→group reroute navigates away below.
         void refreshBots().catch(() => undefined);
+        if (newThread && botTarget) {
+          if (originStillOpen())
+            navigate(`/app/${botTarget}?thread=${encodeURIComponent(newThread.id)}`);
+          return true;
+        }
         if (reroutedToGroup && groupTarget) {
           if (originStillOpen()) navigate(`/app/g/${groupTarget}`);
           return true;
@@ -708,6 +733,7 @@ export function useComposerActions({
       activeSnapshot?.messages,
       pageSession,
       clearSentReply,
+      conversationThreadId,
       flushPendingBrowserNotifications,
       navigate,
       pendingAttachments,
@@ -829,4 +855,15 @@ export function useComposerActions({
     retryRun: runRetryable && !retrySave.pending && !sending ? retryRun : undefined,
     startFocusPrompt,
   };
+}
+
+/** Use the start of the request as a readable title without a second model call. */
+function draftThreadTitle(request: string) {
+  const opening = request.split(/\r?\n/u, 1)[0]!.trim().replace(/\s+/gu, " ");
+  const sentence = opening.split(/(?<=[.!?])\s/u, 1)[0]!.replace(/[.!?]$/u, "");
+  const title = sentence || opening;
+  if (title.length <= 80) return title;
+  const excerpt = title.slice(0, 79).replace(/[\uD800-\uDBFF]$/u, "");
+  const wordEnd = excerpt.lastIndexOf(" ");
+  return `${wordEnd > 40 ? excerpt.slice(0, wordEnd) : excerpt}…`;
 }

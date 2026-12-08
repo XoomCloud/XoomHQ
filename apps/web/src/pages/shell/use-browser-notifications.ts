@@ -12,6 +12,7 @@ import {
 import { desktopBridge } from "../../lib/platform/desktop";
 import { notificationIcon, prepareNotificationIcons } from "../../lib/platform/notification-icon";
 import { followStream } from "../../lib/query/follow-stream";
+import { queryClient } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { isReadChangeKind, spaceChanged } from "../../lib/query/space-changes";
 import {
@@ -24,6 +25,7 @@ type PendingBrowserNotification = {
   botId: string;
   botName: string;
   groupId: string | undefined;
+  conversationThreadId?: string;
 };
 
 type SnoozableChat = { id: string; snoozedUntil?: string | null };
@@ -32,6 +34,7 @@ type ChatAlertOptions = {
   rpc: Pick<RpcClient, "notifications">;
   activeBotId: RefObject<string | undefined>;
   activeGroupId: RefObject<string | undefined>;
+  conversationThreadId?: string;
   openChat: (
     chat: Pick<ChatAlert, "botId" | "groupId"> &
       Partial<Pick<ChatAlert, "spaceId" | "externalConversationId" | "conversationThreadId">>,
@@ -97,6 +100,7 @@ export function useBrowserNotifications(
     rpc,
     activeBotId,
     activeGroupId,
+    conversationThreadId,
     openChat,
     meId,
     groupsRef,
@@ -122,7 +126,9 @@ export function useBrowserNotifications(
         !alert.externalConversationId &&
         (alert.groupId
           ? alert.groupId === activeGroupId.current
-          : !activeGroupId.current && alert.botId === activeBotId.current);
+          : !activeGroupId.current &&
+            alert.botId === activeBotId.current &&
+            (alert.conversationThreadId ?? undefined) === conversationThreadId);
       const desktop = Boolean(desktopBridge());
       const playSound = desktop && soundEnabled.current && chatAlertNeedsAttention(alert.kind);
       // Leave the open chat to its thread stream, except for takeovers and opted-in sounds
@@ -158,6 +164,10 @@ export function useBrowserNotifications(
       (frame) => {
         if (frame.type === "roster") {
           rosterRef.current?.changed();
+          void queryClient.invalidateQueries({
+            predicate: ({ queryKey: [path] }) =>
+              Array.isArray(path) && path.at(-1) === "sidebarBotThreads",
+          });
           void spaceChanged("capabilities");
           void organizationUnreadMayHaveChanged();
         } else if (frame.type === "organizations") void organizationsChanged();
@@ -170,7 +180,7 @@ export function useBrowserNotifications(
       stop();
       for (const notification of shown.current) notification.close();
     };
-  }, [rpc]);
+  }, [rpc, conversationThreadId]);
   const notifiedBrowserEvents = useRef(new Set<string>());
   const pendingBrowserNotifications = useRef(new Map<string, PendingBrowserNotification>());
   // A permission answer can arrive after the shell has gone; its held notifications go with it.
@@ -209,7 +219,11 @@ export function useBrowserNotifications(
             ...(desktopBridge() ? { silent: true } : {}),
           });
           openChatOnClick(notification, shown.current, () =>
-            openChatRef.current({ botId: pending.botId, groupId: pending.groupId }),
+            openChatRef.current({
+              botId: pending.botId,
+              groupId: pending.groupId,
+              conversationThreadId: pending.conversationThreadId,
+            }),
           );
         },
       },
@@ -233,6 +247,7 @@ export function useBrowserNotifications(
       botName: string,
       enabled: boolean,
       groupId: string | undefined,
+      conversationThreadId?: string,
     ) => {
       const botId = event.botId;
       if (typeof botId !== "string") return;
@@ -252,6 +267,7 @@ export function useBrowserNotifications(
         botId,
         botName,
         groupId,
+        conversationThreadId,
       } satisfies PendingBrowserNotification;
       // Ordinary replies wait out a snooze. A question still comes through, and a reply that was
       // queued before the snooze is checked again when it is actually shown.

@@ -26,7 +26,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal } from "react-dom";
 import { useCallSession } from "../../../lib/calls/call-session";
 import { attachmentPickerAccept } from "../../../lib/composer/attachment-picker-accept";
 import {
@@ -53,6 +52,7 @@ import { ComposerReplyPreview } from "../chat/chat-context";
 import type { PendingAttachment } from "../chat/chat-shared";
 import { previewMessageText } from "../chat/chat-shared";
 import { isApplePlatform, isEditableTarget, primaryModifier } from "../shell-shortcuts";
+import { ComposerDock, noComposerDock } from "./composer-dock";
 import { ComposerError } from "./composer-error";
 import { ComposerChip, ComposerMentionHighlights } from "./composer-mentions";
 import {
@@ -97,6 +97,7 @@ const ComposerBody = memo(function Composer({
   onAttachmentPick,
   onRemoveAttachment,
   onSend,
+  allowNewThread,
   onStop,
   dictationEnabled,
   dictationTranscribe,
@@ -141,7 +142,9 @@ const ComposerBody = memo(function Composer({
     mentions: ComposerMention[],
     clientNonce: string,
     imageHandling?: "file",
+    inNewThread?: true,
   ) => Promise<boolean>;
+  allowNewThread?: boolean;
   onStop: () => Promise<void>;
   dictationEnabled?: boolean;
   /** Hold-to-talk falls back to the voice provider's transcription; undefined while unknown. */
@@ -302,7 +305,7 @@ const ComposerBody = memo(function Composer({
   };
   // An open page rewrites what this chat sends (pageReply), so it is part of the payload.
   const pageSession = usePageSession();
-  const dock = pageSession?.dock ?? noDock;
+  const dock = pageSession?.dock ?? noComposerDock;
   const openPageId = useSyncExternalStore(dock.subscribe, () => dock.get().page?.id ?? null);
   // A draft reloaded without edits may still belong to a send whose answer never
   // came; its nonce is stored beside it. Anything that would change the next
@@ -423,6 +426,7 @@ const ComposerBody = memo(function Composer({
     draft.trim().length > 0 || selectedSkill !== null || pendingAttachments.length > 0 || quoted;
 
   function markEdited() {
+    retryInThread.current = false;
     setLargePaste(null);
     onDraftEdited?.();
     editRevision.current += 1;
@@ -477,8 +481,13 @@ const ComposerBody = memo(function Composer({
     updatePickers(value, caret, end, edit.bindings);
   }
 
-  async function send(imageHandling?: "file") {
+  const retryInThread = useRef(false);
+  const canUseNewThread = Boolean(allowNewThread && !replyTarget && !quoted && !openPageId);
+
+  async function send(imageHandling?: "file", startThread?: true) {
     if (!canSend || sending || disabled) return;
+    const inNewThread = canUseNewThread && (startThread || retryInThread.current);
+    retryInThread.current = inNewThread;
     setLargePaste(null);
     const revision = editRevision.current;
     // Recovery rebuilds the draft from text alone, so only a plain-text send —
@@ -507,11 +516,14 @@ const ComposerBody = memo(function Composer({
     setSelectedSkill(null);
     try {
       const accepted =
-        (await (imageHandling
-          ? onSend(text, mentions, clientNonce, imageHandling)
-          : onSend(text, mentions, clientNonce))) !== false;
+        (await (inNewThread
+          ? onSend(text, mentions, clientNonce, imageHandling, true)
+          : imageHandling
+            ? onSend(text, mentions, clientNonce, imageHandling)
+            : onSend(text, mentions, clientNonce))) !== false;
       settleComposerDraftSubmission(draftKey, submission, accepted);
       if (accepted) {
+        retryInThread.current = false;
         recordMessageSent();
         return;
       }
@@ -960,6 +972,7 @@ const ComposerBody = memo(function Composer({
           sendColors={sendColors}
           modelPicker={modelPicker}
           onSend={() => void send()}
+          onSendInThread={canUseNewThread && canSend ? () => void send(undefined, true) : undefined}
           onStop={() => void onStop()}
         />
       </div>
@@ -967,34 +980,6 @@ const ComposerBody = memo(function Composer({
   );
 });
 
-const noDockState = { node: null, page: null };
-const noDock = { subscribe: () => () => {}, get: () => noDockState };
-
-/**
- * The chat's composer, floated over the open page while one is open. It stays one mount: its
- * element moves between the chat and the page, so a draft's chips, focus and dictation carry over.
- */
 export function Composer(props: Omit<ComponentProps<typeof ComposerBody>, "docked">) {
-  const dock = usePageSession()?.dock ?? noDock;
-  const { node: dockNode } = useSyncExternalStore(dock.subscribe, dock.get);
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.style.display = "contents";
-    return element;
-  });
-  const slot = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const target = dockNode ?? slot.current;
-    if (!target || host.parentNode === target) return;
-    const focused = host.contains(document.activeElement) ? document.activeElement : null;
-    target.append(host);
-    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
-  }, [dockNode, host]);
-  useEffect(() => () => host.remove(), [host]);
-  return (
-    <>
-      <div ref={slot} className="contents" />
-      {createPortal(<ComposerBody {...props} docked={dockNode !== null} />, host)}
-    </>
-  );
+  return <ComposerDock>{(docked) => <ComposerBody {...props} docked={docked} />}</ComposerDock>;
 }

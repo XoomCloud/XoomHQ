@@ -3,8 +3,9 @@ import type { AgentSkillCatalogEntry } from "@rakazo/contracts";
 import type { ComposerMention, SLASH_ACTIONS, SlashActionId } from "@rakazo/core";
 import { mentionChipKey, truncateSlashDescription } from "@rakazo/core";
 import { Button } from "@rakazo/ui-web";
-import { ArrowUp, Box, Paperclip, Settings, Square, X } from "lucide-react";
+import { ArrowUp, Box, MessagesSquare, Paperclip, Settings, Square, X } from "lucide-react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
+import { IconTooltip } from "../../../components/IconTooltip";
 import type { PendingAttachment } from "../chat/chat-shared";
 import { MentionOptionIcon, slashActionLabel } from "./composer-mentions";
 import type { useHoldToTalk } from "./hold-to-talk";
@@ -218,6 +219,7 @@ export function ComposerActions({
   sendColors,
   modelPicker,
   onSend,
+  onSendInThread,
   onStop,
 }: {
   actionsRef: RefObject<HTMLDivElement | null>;
@@ -233,6 +235,7 @@ export function ComposerActions({
   sendColors?: { background: string; foreground: string };
   modelPicker?: ReactNode;
   onSend: () => void;
+  onSendInThread?: () => void;
   onStop: () => void;
 }) {
   const { t } = useLingui();
@@ -294,6 +297,19 @@ export function ComposerActions({
           </Button>
         </>
       )}
+      {!talk.recording?.locked && onSendInThread ? (
+        <IconTooltip label={t`Start thread with this message`}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t`Start thread with this message`}
+            disabled={sendDisabled}
+            onClick={onSendInThread}
+          >
+            <MessagesSquare size={16} aria-hidden="true" />
+          </Button>
+        </IconTooltip>
+      ) : null}
     </div>
   );
 }

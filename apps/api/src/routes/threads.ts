@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { createAdapterContext, runJobKey } from "@rakazo/adapter-kit";
 import {
@@ -31,8 +32,10 @@ import {
   loadMessageAuthor,
   lockSpaceForContentCreation,
   lockSpaceGroup,
+  readStateFor,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   touchGroupUpdatedAt,
+  unreadFor,
   withTransactionRetry,
 } from "@rakazo/db";
 import { HANG_UP_PROMPT } from "../bots/hidden-turns.prompt.js";
@@ -180,6 +183,35 @@ export function threadsRoutes(ctx: RouterContext) {
           };
         },
       ),
+      sidebarBotThreads: authed.threads.sidebarBotThreads.handler(
+        async ({ context: { actor }, input }) => {
+          const rows = await deps.prisma.thread.findMany({
+            where: {
+              id: { in: input.threadIds },
+              spaceId: actor.spaceId,
+              conversationBot: { archivedAt: null },
+            },
+            select: {
+              id: true,
+              conversationBotId: true,
+              conversationTitle: true,
+              reads: readStateFor(actor.userId),
+            },
+          });
+          return rows.flatMap((row) =>
+            row.conversationBotId
+              ? [
+                  {
+                    id: row.id,
+                    botId: row.conversationBotId,
+                    title: row.conversationTitle ?? "",
+                    unread: unreadFor(row),
+                  },
+                ]
+              : [],
+          );
+        },
+      ),
       createBotThread: authed.threads.createBotThread.handler(
         async ({ context: { actor }, input }) => {
           return deps.prisma.$transaction(async (tx) => {
@@ -189,16 +221,28 @@ export function threadsRoutes(ctx: RouterContext) {
               select: { id: true },
             });
             if (!bot) throw new ORPCError("NOT_FOUND");
-            const thread = await tx.thread.create({
-              data: {
-                spaceId: actor.spaceId,
-                userId: actor.userId,
-                conversationBotId: bot.id,
-                conversationTitle: input.title,
-              },
-              select: { id: true },
-            });
-            return { id: thread.id, title: input.title };
+            const data = {
+              spaceId: actor.spaceId,
+              userId: actor.userId,
+              conversationBotId: bot.id,
+              conversationTitle: input.title,
+            };
+            // The first message and its uploads can be retried in the same conversation.
+            const id = input.clientNonce
+              ? `thread-${createHash("sha256")
+                  .update(JSON.stringify([actor.spaceId, actor.userId, bot.id, input.clientNonce]))
+                  .digest("hex")}`
+              : undefined;
+            const select = { id: true, conversationTitle: true } as const;
+            const thread = id
+              ? await tx.thread.upsert({
+                  where: { id },
+                  create: { id, ...data },
+                  update: {},
+                  select,
+                })
+              : await tx.thread.create({ data, select });
+            return { id: thread.id, title: thread.conversationTitle ?? input.title };
           });
         },
       ),
