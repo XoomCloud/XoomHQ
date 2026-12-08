@@ -25,7 +25,7 @@ test("new users answer the signup survey before their first chat", async ({ page
   await chooseOption(page.getByRole("combobox", { name: "How big is your team?" }), "11–50");
   await page.getByLabel("How did you hear about us?").fill("A friend");
   await page
-    .getByLabel("What do you most want Rakazo to help with?")
+    .getByLabel("What do you most want XoomHQ to help with?")
     .fill("  Keep my inbox at zero ");
   await captureScreenshot(page, testInfo, "02-signup-survey-filled");
 
