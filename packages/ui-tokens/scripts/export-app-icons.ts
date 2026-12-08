@@ -1,7 +1,6 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { ICO_SIZES, writeIco } from "../../../apps/desktop/src/main/page-apps/ico.ts";
 
 const root = new URL("../../../", import.meta.url);
 const path = (name: string) => fileURLToPath(new URL(name, root));
@@ -45,6 +44,29 @@ async function macIcon(square: string, size: number) {
     .toBuffer();
 }
 
+async function windowsAppIcon(square: string) {
+  const sizes = [16, 32, 64, 128, 256];
+  const images = await Promise.all(sizes.map((size) => roundedPlate(square, size)));
+  const headerSize = 6;
+  const entrySize = 16;
+  const directory = Buffer.alloc(headerSize + entrySize * images.length);
+  directory.writeUInt16LE(1, 2); // ICO image type.
+  directory.writeUInt16LE(images.length, 4);
+  let imageOffset = directory.length;
+  images.forEach((png, index) => {
+    const entry = headerSize + entrySize * index;
+    const dimension = sizes[index] % 256; // ICO records 256 pixels as zero.
+    directory.writeUInt8(dimension, entry);
+    directory.writeUInt8(dimension, entry + 1);
+    directory.writeUInt16LE(1, entry + 4); // One color plane.
+    directory.writeUInt16LE(32, entry + 6);
+    directory.writeUInt32LE(png.length, entry + 8);
+    directory.writeUInt32LE(imageOffset, entry + 12);
+    imageOffset += png.length;
+  });
+  return Buffer.concat([directory, ...images]);
+}
+
 for (const dir of [
   "apps/desktop/assets/app-icons",
   "apps/mobile/assets/app-icons",
@@ -71,10 +93,7 @@ for (const { id, square } of icons) {
 
   if (id === "default") {
     await writeFile(path("apps/desktop/assets/icon-macos.png"), await macIcon(square, 1024));
-    const frames = await Promise.all(
-      ICO_SIZES.map(async (size) => [size, await roundedPlate(square, size)] as const),
-    );
-    await writeFile(path("apps/desktop/assets/icon.ico"), writeIco(new Map(frames)));
+    await writeFile(path("apps/desktop/assets/icon.ico"), await windowsAppIcon(square));
     await sharp(square)
       .resize(1024)
       .png({ palette: true, quality: 93, dither: 0.65 })
