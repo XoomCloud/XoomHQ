@@ -66,7 +66,7 @@ async function render(
     ),
   );
 }
-function bridge(phase: DesktopUpdateState["phase"]) {
+function bridge(phase: DesktopUpdateState["phase"], platform: "darwin" | "win32" = "darwin") {
   const state: DesktopUpdateState = {
     phase,
     currentVersion: "0.1.0",
@@ -77,7 +77,7 @@ function bridge(phase: DesktopUpdateState["phase"]) {
   };
   const install = vi.fn(async () => state);
   window.rakazoDesktop = {
-    platform: "darwin",
+    platform,
     window: {
       close: async () => {},
       minimize: async () => {},
@@ -157,6 +157,19 @@ it("omits Board when unavailable", async () => {
   expect(document.querySelector('[data-slot="popover-content"]')?.textContent).not.toContain(
     "Board",
   );
+});
+
+it.each(["darwin", "win32"] as const)("omits the upstream links on %s", async (platform) => {
+  bridge("idle", platform);
+  await render();
+  const menu = document.querySelector('[data-slot="popover-content"]')!;
+  expect([...menu.querySelectorAll("button, a")].map((row) => row.textContent)).toEqual([
+    "Settings",
+    "Skills",
+    "Artifacts",
+    "Log out",
+  ]);
+  expect(menu.querySelectorAll(".border-t")).toHaveLength(1);
 });
 
 it("offers Google Play on Android", async () => {
