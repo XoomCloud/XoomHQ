@@ -73,8 +73,17 @@ export const threadsRpc = {
         nextCursor: Id.optional(),
       }),
     ),
+    sidebarBotThreads: oc
+      .input(z.object({ threadIds: z.array(Id).min(1).max(100) }))
+      .output(z.array(z.object({ id: Id, botId: Id, title: z.string(), unread: z.boolean() }))),
     createBotThread: oc
-      .input(z.object({ botId: Id, title: z.string().trim().min(1).max(80) }))
+      .input(
+        z.object({
+          botId: Id,
+          title: z.string().trim().min(1).max(80),
+          clientNonce: z.string().min(1).max(200).optional(),
+        }),
+      )
       .output(z.object({ id: Id, title: z.string() })),
     head: oc.input(threadTarget).output(
       z.object({

@@ -20,6 +20,7 @@ type ComposerProps = ComponentProps<typeof Composer>;
 /** The open chat's composer, under the transcript, with the teaching notice above it. */
 export function ChatComposerArea({
   composer,
+  conversationThreadId,
   inGroup,
   groupId,
   active,
@@ -45,6 +46,7 @@ export function ChatComposerArea({
   setModelFocusRequest,
 }: {
   composer: ReturnType<typeof useComposerActions>;
+  conversationThreadId?: string;
   inGroup: boolean;
   groupId: string | undefined;
   active: Bot | undefined;
@@ -141,6 +143,7 @@ export function ChatComposerArea({
         onAttachmentPick={composer.onAttachmentPick}
         onRemoveAttachment={composer.removeAttachment}
         onSend={composer.sendMessage}
+        allowNewThread={Boolean(active && !inGroup && !conversationThreadId)}
         onStop={composer.stopRun}
         dictationEnabled={dictationEnabled}
         dictationTranscribe={dictationTranscribe}

@@ -442,6 +442,7 @@ export function useThreadSync({
           currentBot?.name ?? active.name,
           currentBot?.notifyOnFinish ?? false,
           undefined,
+          conversationThreadId,
         );
         if (event.type === "thread.cleared") resetHistory();
         if (event.type === "bot.archived") {
@@ -463,11 +464,7 @@ export function useThreadSync({
           if (blocks.some((block) => block.kind === "child_bot")) {
             void sidebarRefresh.invalidate().catch(() => undefined);
           }
-          if (messageUnreadFor(event.payload, meId)) {
-            if (conversationThreadId)
-              void bestEffort("mark thread read", rpc.threads.markRead({ botId: active.id }));
-            else markBotReadIfVisible(active.id);
-          }
+          if (messageUnreadFor(event.payload, meId)) markBotReadIfVisible(active.id);
         }
         if (needsThreadSnapshotAfterEvent(event) || event.type === "skill.teaching.stopped") {
           // waiting_input: reconcile ask cards if a stale post-send refresh raced SSE.

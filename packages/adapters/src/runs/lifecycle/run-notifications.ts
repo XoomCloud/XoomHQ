@@ -140,6 +140,9 @@ export async function notifyMemberMessage(
         bot: {
           select: { id: true, name: true, color: true, avatarSet: true, notifyOnFinish: true },
         },
+        conversationBot: {
+          select: { id: true, name: true, color: true, avatarSet: true, notifyOnFinish: true },
+        },
         group: {
           select: {
             name: true,
@@ -155,9 +158,10 @@ export async function notifyMemberMessage(
     }),
     deps.prisma.user.findUnique({ where: { id: input.authorUserId }, select: { name: true } }),
   ]);
-  const botId = thread?.bot?.id ?? thread?.group?.members[0]?.botId;
-  if (!thread || !botId || (!thread.groupId && !thread.bot?.notifyOnFinish)) return;
-  const chatName = thread.group?.name ?? thread.bot?.name ?? "";
+  const bot = thread?.bot ?? thread?.conversationBot;
+  const botId = bot?.id ?? thread?.group?.members[0]?.botId;
+  if (!thread || !botId || (!thread.groupId && !bot?.notifyOnFinish)) return;
+  const chatName = thread.group?.name ?? bot?.name ?? "";
   const authorName = displayName(author?.name ?? "", "Someone");
   await deliverChatNotice(deps, {
     spaceId: input.spaceId,
@@ -171,7 +175,8 @@ export async function notifyMemberMessage(
       threadId: input.threadId,
     },
     groupId: thread.groupId,
-    bot: thread.groupId ? undefined : (thread.bot ?? undefined),
+    conversationThreadId: thread.conversationBot ? input.threadId : undefined,
+    bot: thread.groupId ? undefined : (bot ?? undefined),
   });
 }
 
