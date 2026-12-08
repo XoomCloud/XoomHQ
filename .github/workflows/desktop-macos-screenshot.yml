@@ -35,16 +35,22 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm --filter @rakazo/desktop build
-      - name: Verify packaged Tahoe icon and legacy fallback
+      - name: Verify the packaged macOS icon
         run: |
           pnpm --filter @rakazo/web build
           CSC_IDENTITY_AUTO_DISCOVERY=false pnpm --filter @rakazo/desktop exec electron-builder --mac --dir --publish never -c.mac.identity=null -c.mac.notarize=false
-          xcrun assetutil --info apps/desktop/out/mac-arm64/Rakazo.app/Contents/Resources/Assets.car > "$RUNNER_TEMP/icon-assets.json"
-          jq -e 'any(.[]; .Name == "Icon" and .AssetType == "IconImageStack") and any(.[]; .Name == "Icon_Assets/orange-bot" and .AssetType == "Image")' "$RUNNER_TEMP/icon-assets.json"
-          iconutil -c iconset apps/desktop/out/mac-arm64/Rakazo.app/Contents/Resources/icon.icns -o "$RUNNER_TEMP/fallback.iconset"
-          sips -s format png "$RUNNER_TEMP/fallback.iconset/icon_128x128@2x.png" --out "$RUNNER_TEMP/fallback-decoded.png"
-          test -s "$RUNNER_TEMP/fallback-decoded.png"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' apps/desktop/out/mac-arm64/Rakazo.app/Contents/Info.plist)" = Icon
+          app=apps/desktop/out/mac-arm64/Rakazo.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")" = icon.icns
+          iconutil -c iconset "$app/Contents/Resources/icon.icns" -o "$RUNNER_TEMP/app.iconset"
+          pnpm --filter @rakazo/ui-tokens exec node --input-type=module - \
+            "$PWD/apps/desktop/assets/icon-macos.png" "$RUNNER_TEMP/app.iconset/icon_512x512@2x.png" <<'JS'
+          import assert from "node:assert/strict";
+          import sharp from "sharp";
+          const [source, packaged] = await Promise.all(
+            process.argv.slice(2).map((file) => sharp(file).ensureAlpha().raw().toBuffer()),
+          );
+          assert(source.equals(packaged), "The packaged icon must match the rounded source artwork.");
+          JS
         env:
           RAKAZO_ALLOW_DEV_SECRETS: "1"
       - name: Capture packaged macOS setup window and Dock
