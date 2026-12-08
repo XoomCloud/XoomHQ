@@ -59,7 +59,7 @@ test("a thread started from the composer shows replies in the sidebar and can be
   const title = "Plan the quarterly review";
   await composer.fill(request);
   await captureScreenshot(page, testInfo, "bot-thread-composer-action");
-  await page.getByRole("button", { name: "Send in new thread" }).click();
+  await page.getByRole("button", { name: "Start thread with this message", exact: true }).click();
   await expect(page).toHaveURL(/[?&]thread=/);
   const threadId = new URL(page.url()).searchParams.get("thread")!;
   const header = page.getByTestId("bot-settings-trigger");

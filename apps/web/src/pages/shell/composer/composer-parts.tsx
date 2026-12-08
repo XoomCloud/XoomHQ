@@ -256,19 +256,6 @@ export function ComposerActions({
       }`}
     >
       {talk.recording?.locked ? null : modelPicker}
-      {!talk.recording?.locked && onSendInThread ? (
-        <IconTooltip label={t`Send in new thread`}>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t`Send in new thread`}
-            disabled={sendDisabled}
-            onClick={onSendInThread}
-          >
-            <MessagesSquare size={16} aria-hidden="true" />
-          </Button>
-        </IconTooltip>
-      ) : null}
       {talk.recording?.locked ? (
         <HoldToTalkControls talk={talk} />
       ) : running ? (
@@ -310,6 +297,19 @@ export function ComposerActions({
           </Button>
         </>
       )}
+      {!talk.recording?.locked && onSendInThread ? (
+        <IconTooltip label={t`Start thread with this message`}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t`Start thread with this message`}
+            disabled={sendDisabled}
+            onClick={onSendInThread}
+          >
+            <MessagesSquare size={16} aria-hidden="true" />
+          </Button>
+        </IconTooltip>
+      ) : null}
     </div>
   );
 }
