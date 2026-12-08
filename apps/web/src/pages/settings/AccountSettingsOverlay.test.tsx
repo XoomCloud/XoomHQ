@@ -89,6 +89,8 @@ const accountPolicy = vi.hoisted(() => ({
   hasPassword: true,
   linkedProviderIds: undefined as string[] | undefined,
   passwordChangeEnabled: undefined as boolean | undefined,
+  sso: null as AccountSecurity["sso"],
+  ssoLinked: false,
 }));
 vi.mock("../../components/account/AccountAccess", () => ({
   LinkSsoRow: ({ provider }: { provider: { name: string } }) => (
@@ -102,9 +104,9 @@ vi.mock("../../components/account/AccountAccess", () => ({
           linkedProviderIds: accountPolicy.linkedProviderIds,
           passwordChangeEnabled: accountPolicy.passwordChangeEnabled,
           freshOidcAuth: false,
-          ssoLinked: false,
+          ssoLinked: accountPolicy.ssoLinked,
           emailDeletion: false,
-          sso: null,
+          sso: accountPolicy.sso,
         }),
       [onSecurity],
     );
@@ -280,6 +282,23 @@ it.each([undefined, true, false])("respects the password-change policy (%s)", as
   } finally {
     await act(async () => root.unmount());
     accountPolicy.passwordChangeEnabled = undefined;
+    vi.unstubAllGlobals();
+  }
+});
+
+it("offers to link another SSO identity after one is linked", async () => {
+  accountPolicy.sso = { name: "Company SSO" };
+  accountPolicy.ssoLinked = true;
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<GeneralSettingsPanels name="Test" />));
+    expect(container.textContent).toContain("Link Company SSO");
+  } finally {
+    await act(async () => root.unmount());
+    accountPolicy.sso = null;
+    accountPolicy.ssoLinked = false;
     vi.unstubAllGlobals();
   }
 });
