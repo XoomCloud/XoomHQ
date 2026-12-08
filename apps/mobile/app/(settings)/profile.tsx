@@ -81,6 +81,7 @@ export default function Profile() {
   });
 
   const [security, setSecurity] = useState<AccountSecurity | null>(null);
+  const sso = security?.sso;
   const unlinkedProviders = security?.linkedProviderIds
     ? providers.filter((provider) => !security.linkedProviderIds?.includes(provider.id))
     : [];
@@ -189,17 +190,15 @@ export default function Profile() {
           />
         </SettingsGroup>
 
-        {(security?.sso && !security.ssoLinked) ||
-        unlinkedProviders.length > 0 ||
-        canChangePassword ? (
+        {sso || unlinkedProviders.length > 0 || canChangePassword ? (
           <SettingsGroup>
-            {security?.sso && !security.ssoLinked ? (
+            {sso ? (
               <SettingsRow
                 accessibilityRole="button"
                 chevron="right"
                 disabled={pending}
                 dimmed={pending}
-                title={t`Link ${security.sso.name === "SSO" ? t`SSO` : security.sso.name}`}
+                title={t`Link ${sso.name === "SSO" ? t`SSO` : sso.name}`}
                 onPress={() =>
                   void securityAction(async () => {
                     if (await continueWithSso("link")) setSecurity(await fetchAccountSecurity());
