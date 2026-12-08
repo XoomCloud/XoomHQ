@@ -213,7 +213,6 @@ export const VI_MESSAGES: Record<string, string> = {
     "Trợ lý và dữ liệu của bạn sẽ được chuyển sang. Docker chỉ bị dừng, không bị gỡ.",
   Move: "Chuyển",
   "Keep Docker": "Giữ Docker",
-  "Nothing to install.": "Không cần cài gì.",
   "Your data stays on this computer.": "Dữ liệu của bạn nằm trên máy tính này.",
   "Connect to a server you or your team already run.":
     "Kết nối tới máy chủ mà bạn hoặc nhóm bạn đang chạy.",

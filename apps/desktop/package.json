@@ -38,7 +38,7 @@
     "yaml": "2.9.1"
   },
   "build": {
-    "appId": "dev.rakazo.desktop",
+    "appId": "au.com.xoomai.xoomhq.desktop",
     "protocols": [
       {
         "name": "XoomHQ",
@@ -56,6 +56,14 @@
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../../NOTICE",
+        "to": "NOTICE"
+      },
       {
         "from": "../web/dist",
         "to": "web"

@@ -203,7 +203,6 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
     "你的機器人和資料會一併移轉。Docker 只會停止，不會移除。",
   Move: "移轉",
   "Keep Docker": "繼續使用 Docker",
-  "Nothing to install.": "無需安裝。",
   "Your data stays on this computer.": "你的資料保留在這台電腦上。",
   "Connect to a server you or your team already run.": "連線到你或你的團隊已在執行的伺服器。",
   "Rakazo needs Docker Desktop to run on this computer.":

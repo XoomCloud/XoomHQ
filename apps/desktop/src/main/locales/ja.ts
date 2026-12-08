@@ -220,7 +220,6 @@ export const JA_MESSAGES: Record<string, string> = {
     "ボットとデータは引き継がれます。Dockerは停止されますが、削除はされません。",
   Move: "移行",
   "Keep Docker": "Dockerを使い続ける",
-  "Nothing to install.": "インストール不要です。",
   "Your data stays on this computer.": "データはこのコンピュータに保存されます。",
   "Connect to a server you or your team already run.":
     "あなたやチームがすでに運用しているサーバーに接続します。",

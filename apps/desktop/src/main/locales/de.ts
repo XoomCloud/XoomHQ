@@ -222,7 +222,6 @@ export const DE_MESSAGES: Record<string, string> = {
     "Deine Bots und Daten werden übernommen. Docker wird gestoppt, nicht entfernt.",
   Move: "Übertragen",
   "Keep Docker": "Docker behalten",
-  "Nothing to install.": "Nichts zu installieren.",
   "Your data stays on this computer.": "Deine Daten bleiben auf diesem Computer.",
   "Connect to a server you or your team already run.":
     "Mit einem Server verbinden, den du oder dein Team bereits betreibt.",

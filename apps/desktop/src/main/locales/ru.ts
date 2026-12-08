@@ -219,7 +219,6 @@ export const RU_MESSAGES: Record<string, string> = {
     "Ваши боты и данные будут перенесены. Docker будет остановлен, но не удалён.",
   Move: "Перенести",
   "Keep Docker": "Оставить Docker",
-  "Nothing to install.": "Ничего не нужно устанавливать.",
   "Your data stays on this computer.": "Ваши данные остаются на этом компьютере.",
   "Connect to a server you or your team already run.":
     "Подключитесь к серверу, который уже работает у вас или вашей команды.",

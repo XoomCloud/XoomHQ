@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { associatedPasskeyRpIds, PASSKEY_RP_ID, passkeyEntitlements } from "./passkeys.js";
 
-vi.mock("../setup/setup-config.js", () => ({
-  XOOMHQ_CLOUD_URL: "https://cloud.example.com",
-}));
+vi.hoisted(() => vi.stubEnv("RAKAZO_PASSKEY_RP_ID", "cloud.example.com"));
+
+import { associatedPasskeyRpIds, PASSKEY_RP_ID, passkeyEntitlements } from "./passkeys.js";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as {
@@ -44,7 +43,7 @@ describe("passkeyEntitlements", () => {
     const plist = passkeyEntitlements(base, "ABCDE12345", pkg.build.appId);
     expect(plist.startsWith(base.slice(0, base.lastIndexOf("</dict>")).trimEnd())).toBe(true);
     expect(plist).toContain(
-      "<key>com.apple.application-identifier</key>\n    <string>ABCDE12345.dev.rakazo.desktop</string>",
+      `<key>com.apple.application-identifier</key>\n    <string>ABCDE12345.${pkg.build.appId}</string>`,
     );
     expect(plist).toContain(
       `<key>com.apple.developer.associated-domains</key>\n    <array>\n      <string>webcredentials:${PASSKEY_RP_ID}</string>\n    </array>\n  </dict>\n</plist>`,
@@ -88,9 +87,17 @@ describe("self-hosted passkey domain", () => {
     return import("./passkeys.js");
   }
 
-  it("defaults to the hosted server's domain", async () => {
+  it("has no system passkey domain when the build has no configured relying party", async () => {
     const passkeys = await load("");
-    expect(passkeys.PASSKEY_RP_ID).toBe("cloud.example.com");
+    expect(passkeys.PASSKEY_RP_ID).toBe("");
+    expect(
+      passkeys.associatedPasskeyRpIds({
+        platform: "darwin",
+        packaged: true,
+        resourcesPath: "/Applications/XoomHQ.app/Contents/Resources",
+        exists: () => true,
+      }),
+    ).toEqual([]);
   });
 
   it("associates the build with RAKAZO_PASSKEY_RP_ID", async () => {

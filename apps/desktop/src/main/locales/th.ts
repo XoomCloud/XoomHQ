@@ -205,7 +205,6 @@ export const TH_MESSAGES: Record<string, string> = {
     "บอทและข้อมูลของคุณจะย้ายมาด้วย โดย Docker จะถูกหยุด ไม่ได้ลบออก",
   Move: "ย้าย",
   "Keep Docker": "ใช้ Docker ต่อไป",
-  "Nothing to install.": "ไม่มีอะไรต้องติดตั้ง",
   "Your data stays on this computer.": "ข้อมูลของคุณอยู่บนคอมพิวเตอร์เครื่องนี้",
   "Connect to a server you or your team already run.": "เชื่อมต่อกับเซิร์ฟเวอร์ที่คุณหรือทีมของคุณเปิดใช้อยู่แล้ว",
   "Rakazo needs Docker Desktop to run on this computer.":

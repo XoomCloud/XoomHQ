@@ -819,11 +819,15 @@ export class LocalStackController extends StackLifecycle {
   }
 
   private docker(binary: string, args: string[], timeoutMs: number, signal?: AbortSignal) {
+    const images = process.env.XOOMHQ_DESKTOP_IMAGE_REPOSITORY;
     return this.deps.run(binary, args, {
       cwd: this.deps.stackDir,
       env: dockerSpawnEnv(this.deps.platform, this.deps.env, binary, {
         SANDBOX_HOST_URL: this.deps.hostComputer?.url ?? "",
         SANDBOX_HOST_TOKEN: this.deps.hostComputer?.token ?? "",
+        ...(images
+          ? { RAKAZO_IMAGE: `${images}/app`, RAKAZO_COMPUTER_IMAGE: `${images}/computer` }
+          : {}),
         RAKAZO_IMAGE_TAG: this.deps.imageTag,
         RAKAZO_COMPUTER_IMAGE_TAG: this.deps.imageTag,
         // Restricted egress needs host iptables rules. Docker Desktop keeps its

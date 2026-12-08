@@ -115,7 +115,6 @@ jobs:
         env:
           RAKAZO_ALLOW_DEV_SECRETS: "1"
           RAKAZO_DESKTOP_RELEASE: "1"
-          XOOMHQ_CLOUD_URL: ${{ vars.XOOMHQ_CLOUD_URL }}
           RAKAZO_PASSKEY_RP_ID: ${{ vars.RAKAZO_PASSKEY_RP_ID }}
           RAKAZO_DESKTOP_LINUX_UPDATE_PUBLIC_KEY: ${{ runner.os == 'Linux' && vars.DESKTOP_LINUX_UPDATE_PUBLIC_KEY || '' }}
       - name: Build the server bundle This computer downloads on Apple silicon
@@ -159,7 +158,6 @@ jobs:
         env:
           # Optional: without it the release still ships and hides passkeys on macOS.
           PROVISIONING_PROFILE: ${{ secrets.DESKTOP_MAC_PROVISIONING_PROFILE }}
-          XOOMHQ_CLOUD_URL: ${{ vars.XOOMHQ_CLOUD_URL }}
           RAKAZO_PASSKEY_RP_ID: ${{ vars.RAKAZO_PASSKEY_RP_ID }}
           PROFILE_PATH: ${{ runner.temp }}/rakazo.provisionprofile
           ENTITLEMENTS_PATH: ${{ runner.temp }}/entitlements.passkeys.plist
