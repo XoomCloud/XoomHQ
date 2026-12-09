@@ -85,6 +85,8 @@ export function useOpenBotThreads(
 
   return {
     byBot,
+    ids,
+    activeTitle: activeThreadId ? byId.get(activeThreadId)?.title : undefined,
     activeId: activeThreadId,
     close: (botId: string, id: string) => {
       preference.set(preference.get().filter((openId) => openId !== id));

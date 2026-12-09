@@ -18,7 +18,7 @@ const namedSpace: RosterScope = (actor, input) => ({
 });
 
 /**
- * Procedures that change what `spaces.list` returns, and who sees the change. Chat activity
+ * Procedures that change the roster or its thread list, and who sees the change. Chat activity
  * (messages, runs, unread from a reply) reaches the roster through each chat's own events. One
  * table, so a new roster mutation is signalled by adding a line here.
  */
@@ -54,6 +54,8 @@ export const ROSTER_PROCEDURES: Record<string, RosterScope> = {
   "threads.markRead": actorOnly,
   "threads.markUnread": actorOnly,
   "threads.snooze": actorOnly,
+  "threads.createBotThread": actorSpace,
+  "threads.renameBotThread": actorSpace,
   "spaces.create": actorOnly,
   "spaces.rename": namedSpace,
   "spaces.remove": namedSpace,

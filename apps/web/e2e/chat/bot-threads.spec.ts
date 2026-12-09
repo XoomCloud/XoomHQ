@@ -89,14 +89,43 @@ test("a thread started from the composer shows replies in the sidebar and can be
   await expect(header).toHaveText(title);
   await expect(row).not.toHaveAttribute("data-roster-unread", "true");
   await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename thread" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename thread" });
+  const renamed = "Quarterly % Review";
+  await rename.getByLabel("Thread name").fill(renamed);
+  await rename.getByRole("button", { name: "Save" }).click();
+  await expect(rename).toHaveCount(0);
+  await expect(header).toHaveText(renamed);
+  await expect(row).toHaveText(renamed);
+  await expect(transcript.getByText(request, { exact: true })).toBeVisible();
+  await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Close thread" }).click();
   await expect(page).not.toHaveURL(/[?&]thread=/);
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(row).toHaveCount(0);
 
+  // Put the renamed thread beyond the first page and match its literal percent sign.
+  for (let index = 0; index < 30; index++) {
+    await rpc(page, "threads/createBotThread", { botId, title: `Quarterly notes ${index}` });
+  }
   await page.getByRole("button", { name: "Threads", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: title, exact: true }).click();
+  const selector = page.getByRole("dialog", { name: "Threads" });
+  const result = selector.getByRole("button", { name: renamed, exact: true });
+  await expect(selector.getByRole("button", { name: "Load more" })).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await selector
+    .getByRole("searchbox", { name: "Search threads" })
+    .fill("plan the quarterly review");
+  await expect(selector.getByText("No matching threads")).toBeVisible();
+  await selector.getByRole("searchbox", { name: "Search threads" }).fill("quarterly %");
+  await expect(result.getByText("Reopen")).toBeVisible();
+  await expect(
+    selector.getByRole("button", { name: "Quarterly notes 0", exact: true }),
+  ).toHaveCount(0);
+  await captureScreenshot(page, testInfo, "bot-thread-search");
+  await result.click();
   await expect(row).toHaveAttribute("aria-current", "page");
+  await expect(header).toHaveText(renamed);
   await expect(transcript.getByText(request, { exact: true })).toBeVisible();
 });

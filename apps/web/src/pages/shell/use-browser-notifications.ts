@@ -166,7 +166,8 @@ export function useBrowserNotifications(
           rosterRef.current?.changed();
           void queryClient.invalidateQueries({
             predicate: ({ queryKey: [path] }) =>
-              Array.isArray(path) && path.at(-1) === "sidebarBotThreads",
+              Array.isArray(path) &&
+              (path.at(-1) === "sidebarBotThreads" || path.at(-1) === "listBotThreads"),
           });
           void spaceChanged("capabilities");
           void organizationUnreadMayHaveChanged();
