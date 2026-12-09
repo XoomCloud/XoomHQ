@@ -113,7 +113,17 @@ export function OnboardingPage() {
       <AccountMenu signingOut={signingOut} onLogOut={() => void logOut()} />
       <div className="mx-auto w-full max-w-[560px]">
         {step === "survey" ? <SignupSurvey onDone={() => setSurveyDone(true)} /> : null}
-        {step === "model" ? <ModelStep model={model} fieldId={fieldId} /> : null}
+        {step === "model" ? (
+          <ModelStep
+            model={model}
+            fieldId={fieldId}
+            onSkip={() => {
+              model.cancelOAuthAttempt();
+              modelProbe.invalidate();
+              goTo("bot");
+            }}
+          />
+        ) : null}
         {step === "bot" ? (
           <FirstBotRetry error={error} onRetry={() => void createFirstBot()} />
         ) : null}

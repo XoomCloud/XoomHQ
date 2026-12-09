@@ -20,7 +20,15 @@ import type { OnboardingModel } from "./use-onboarding-model";
 
 const CUSTOM_MODEL_OPTION = "__rakazo_custom_model__";
 
-export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId: string }) {
+export function ModelStep({
+  model,
+  fieldId,
+  onSkip,
+}: {
+  model: OnboardingModel;
+  fieldId: string;
+  onSkip: () => void;
+}) {
   const { t } = useLingui();
   const {
     acceptsKey,
@@ -215,13 +223,17 @@ export function ModelStep({ model, fieldId }: { model: OnboardingModel; fieldId:
         </>
       ) : null}
       {error ? <p className="mt-3 text-body text-destructive">{error}</p> : null}
-      <Button
-        className="mt-6"
-        disabled={!credits && !canSaveModel}
-        onClick={() => void (credits ? fundWithCredits() : saveModel())}
-      >
-        <Trans>Continue</Trans>
-      </Button>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <Button
+          disabled={!credits && !canSaveModel}
+          onClick={() => void (credits ? fundWithCredits() : saveModel())}
+        >
+          <Trans>Continue</Trans>
+        </Button>
+        <Button variant="ghost" onClick={onSkip}>
+          <Trans>Skip for now</Trans>
+        </Button>
+      </div>
     </div>
   );
 }
