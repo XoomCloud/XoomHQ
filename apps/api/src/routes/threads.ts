@@ -16,6 +16,7 @@ import {
   CALL_CLIENT_NONCE_PREFIX,
   ClientError,
   callClientNonce,
+  escapeSearchWildcards,
   expandSkillReferencesInPrompt,
   QUEUE_HOLDING_RUN_STATUSES,
 } from "@rakazo/core";
@@ -154,7 +155,18 @@ export function threadsRoutes(ctx: RouterContext) {
           const bot = await createRepos(deps.prisma).getBot(actor, input.botId, {
             includeArchived: true,
           });
-          const where = { conversationBotId: bot.id, spaceId: actor.spaceId };
+          const where: Prisma.ThreadWhereInput = {
+            conversationBotId: bot.id,
+            spaceId: actor.spaceId,
+            ...(input.q
+              ? {
+                  conversationTitle: {
+                    contains: escapeSearchWildcards(input.q),
+                    mode: "insensitive",
+                  },
+                }
+              : {}),
+          };
           if (input.before) {
             await resolveThreadTarget(
               deps.prisma,
@@ -244,6 +256,22 @@ export function threadsRoutes(ctx: RouterContext) {
               : await tx.thread.create({ data, select });
             return { id: thread.id, title: thread.conversationTitle ?? input.title };
           });
+        },
+      ),
+      renameBotThread: authed.threads.renameBotThread.handler(
+        async ({ context: { actor }, input }) => {
+          const target = await resolveThreadTarget(deps.prisma, actor, input);
+          const { count } = await deps.prisma.thread.updateMany({
+            where: {
+              id: target.threadId,
+              conversationBotId: input.botId,
+              spaceId: actor.spaceId,
+              conversationBot: { archivedAt: null },
+            },
+            data: { conversationTitle: input.title },
+          });
+          if (!count) throw new ORPCError("NOT_FOUND");
+          return { ok: true as const };
         },
       ),
       head: authed.threads.head.handler(async ({ context, input }) => {

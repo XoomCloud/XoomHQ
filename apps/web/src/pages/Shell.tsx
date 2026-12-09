@@ -756,6 +756,7 @@ function SpaceShell({
             activeSnapshot={activeSnapshot}
             phoneCallsEnabled={!conversationThreadId && Boolean(bootstrapMe?.phoneCallsEnabled)}
             conversationThreadId={conversationThreadId}
+            openThreads={openThreads}
             meetingsEnabled={Boolean(bootstrapMe?.meetingsEnabled)}
             voiceReady={Boolean(voiceStatus?.ready)}
             inCall={Boolean(active) && call?.botId === active?.id}

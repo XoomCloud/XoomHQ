@@ -64,15 +64,20 @@ const answersOrDismisses = (input: CardAnswer) =>
 const ANSWERS_OR_DISMISSES = "Send either an answer or a dismissal";
 
 const externalConversationTarget = z.object({ externalConversationId: Id });
+const botThreadTitle = z.string().trim().min(1).max(80);
 
 export const threadsRpc = {
   threads: {
-    listBotThreads: oc.input(z.object({ botId: Id, before: Id.optional() })).output(
-      z.object({
-        threads: z.array(z.object({ id: Id, title: z.string() })),
-        nextCursor: Id.optional(),
-      }),
-    ),
+    listBotThreads: oc
+      .input(
+        z.object({ botId: Id, before: Id.optional(), q: z.string().trim().max(80).optional() }),
+      )
+      .output(
+        z.object({
+          threads: z.array(z.object({ id: Id, title: z.string() })),
+          nextCursor: Id.optional(),
+        }),
+      ),
     sidebarBotThreads: oc
       .input(z.object({ threadIds: z.array(Id).min(1).max(100) }))
       .output(z.array(z.object({ id: Id, botId: Id, title: z.string(), unread: z.boolean() }))),
@@ -80,11 +85,14 @@ export const threadsRpc = {
       .input(
         z.object({
           botId: Id,
-          title: z.string().trim().min(1).max(80),
+          title: botThreadTitle,
           clientNonce: z.string().min(1).max(200).optional(),
         }),
       )
       .output(z.object({ id: Id, title: z.string() })),
+    renameBotThread: oc
+      .input(z.object({ botId: Id, threadId: Id, title: botThreadTitle }))
+      .output(z.object({ ok: z.literal(true) })),
     head: oc.input(threadTarget).output(
       z.object({
         threadId: Id,

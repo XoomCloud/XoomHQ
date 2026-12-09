@@ -29,6 +29,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { useState } from "react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import {
   compactRosterStatusLabel,
@@ -36,6 +37,7 @@ import {
   rosterWorkStatusLabel,
 } from "../../../lib/chat/roster-status";
 import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-density-pref";
+import { RenameBotThreadDialog } from "../chat/bot-threads";
 import type { ChatMenuState } from "../chat/chat-context-menu";
 import { ChatMenu } from "../chat/chat-context-menu";
 import { useRedrawAtMidnight } from "../chat/use-redraw-at-midnight";
@@ -104,6 +106,9 @@ export function SidebarRoster({
 }) {
   useRedrawAtMidnight();
   const { t } = useLingui();
+  const [renaming, setRenaming] = useState<{ botId: string; id: string; title: string } | null>(
+    null,
+  );
   return (
     <>
       {sidebarGroups.map((group, groupIndex) => {
@@ -641,6 +646,10 @@ export function SidebarRoster({
                               ) : null}
                             </ContextMenuTrigger>
                             <ContextMenuContent>
+                              <ContextMenuItem onClick={() => setRenaming(thread)}>
+                                <Pencil aria-hidden="true" />
+                                <Trans>Rename thread</Trans>
+                              </ContextMenuItem>
                               <ContextMenuItem
                                 onClick={() => threads.close(item.chat.id, thread.id)}
                               >
@@ -658,6 +667,9 @@ export function SidebarRoster({
           </Collapsible>
         );
       })}
+      {renaming ? (
+        <RenameBotThreadDialog thread={renaming} onClose={() => setRenaming(null)} />
+      ) : null}
     </>
   );
 }
