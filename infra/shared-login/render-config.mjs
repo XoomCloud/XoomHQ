@@ -5,6 +5,7 @@ const deploymentIdPattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const dnsLabel = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const domainPattern = new RegExp(`^(?:${dnsLabel}\\.)+${dnsLabel}$`, "i");
 const tenantPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const supportConnectorId = "xoomhq-support-admin";
 
 function httpsUrl(value, label, allowPath = false) {
   if (typeof value !== "string") throw new Error(`${label} must be an HTTPS URL`);
@@ -122,7 +123,7 @@ export function renderConfig(input) {
     });
   }
 
-  return {
+  const config = {
     issuer,
     storage,
     web: { http: "0.0.0.0:5556" },
@@ -137,6 +138,44 @@ export function renderConfig(input) {
     enablePasswordDB: false,
     staticClients,
     connectors,
+  };
+  return input.supportMicrosoftTenant === undefined
+    ? config
+    : addSupportConnector(config, input.supportMicrosoftTenant);
+}
+
+export function addSupportConnector(config, tenant) {
+  if (typeof tenant !== "string" || !tenantPattern.test(tenant)) {
+    throw new Error("The Microsoft support tenant must be a directory ID");
+  }
+  if (config.connectors.some(({ id }) => id === supportConnectorId)) {
+    throw new Error("The Microsoft support connector is already configured");
+  }
+  const staticClients = config.staticClients.map((client) => {
+    if (!client.allowedConnectors?.length) {
+      throw new Error(`Configure a connector allowlist for ${client.id}`);
+    }
+    return { ...client, allowedConnectors: [...client.allowedConnectors, supportConnectorId] };
+  });
+  return {
+    ...config,
+    staticClients,
+    connectors: [
+      ...config.connectors,
+      {
+        type: "microsoft",
+        id: supportConnectorId,
+        name: "XoomCloud Support",
+        config: {
+          clientID: "$XOOMHQ_SUPPORT_MICROSOFT_CLIENT_ID",
+          clientSecret: "$XOOMHQ_SUPPORT_MICROSOFT_CLIENT_SECRET",
+          redirectURI: `${config.issuer}/callback`,
+          tenant: tenant.toLowerCase(),
+          promptType: "select_account",
+          scopes: ["User.Read"],
+        },
+      },
+    ],
   };
 }
 

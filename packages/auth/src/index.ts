@@ -442,9 +442,16 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         const verified = user.emailVerified === true;
         const email = String(user.email ?? "").toLowerCase();
         if (isMessagingEmail(email)) return { error: "EMAIL_NOT_AVAILABLE" };
+        const supportSignIn =
+          providerId === "oidc" &&
+          email === env.oidc?.supportIdentity?.email &&
+          reauthentication?.brokerSupportVerified === true;
+        if (supportSignIn && source.action === "link-account")
+          return { error: "unable_to_link_account" };
         if (source.action === "create-user") {
           const policy = admission(ctx?.headers);
-          const bypassAllowlist = providerId === "oidc" && env.oidc?.allowSignupBypass;
+          const bypassAllowlist =
+            supportSignIn || (providerId === "oidc" && env.oidc?.allowSignupBypass);
           if (!policy.enabled) return { error: "REGISTRATION_CLOSED" };
           if (!bypassAllowlist && !emailAllowed(email, policy.allowlist))
             return { error: "EMAIL_NOT_ALLOWED" };
@@ -834,6 +841,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 message: "Email verification required",
               });
             }
+            const supportEmail = user.email.toLowerCase() === env.oidc?.supportIdentity?.email;
+            const supportSignIn =
+              oidcSignIn && (await getOAuthState())?.serverContext?.brokerSupportVerified === true;
+            if (supportEmail && (!supportSignIn || !user.emailVerified)) {
+              throw new APIError("FORBIDDEN", { message: "Support account requires company SSO" });
+            }
             if (deactivated(user)) {
               throw new APIError("FORBIDDEN", {
                 code: "ACCOUNT_DEACTIVATED",
@@ -851,7 +864,9 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             if (!membership) {
               if (
                 (!policy.enabled ||
-                  (!bypassAllowlist && !emailAllowed(user.email, policy.allowlist))) &&
+                  (!supportSignIn &&
+                    !bypassAllowlist &&
+                    !emailAllowed(user.email, policy.allowlist))) &&
                 !(await provisioned(user.id))
               ) {
                 throw new APIError("FORBIDDEN", {
@@ -1036,6 +1051,16 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     encryptStoredOAuthTokens: async () => encryptStoredOAuthTokens(prisma, await tokenKey()),
     ssoAvailability: () => discovery?.availability(),
     passkeyRpId: relyingParty?.rpID ?? null,
+    isBrokerSupportAccount: async (userId: string) => {
+      if (!env.oidc?.supportIdentity) return false;
+      const context = await auth.$context;
+      const accounts = await context.internalAdapter.findAccounts(userId);
+      for (const account of accounts) {
+        if (await isCurrentOidcAccount(account, env.oidc.issuer, context.secretConfig, env.oidc))
+          return true;
+      }
+      return false;
+    },
     hasRecentIdentityConfirmation: async (session: { sessionId: string; userId: string }) =>
       hasRecentIdentityConfirmation((await auth.$context).internalAdapter, session),
     issueAccountExportToken: async (userId: string) =>

@@ -56,6 +56,39 @@ test("an empty connector policy is rejected", () => {
   );
 });
 
+test("all broker clients retain their own providers and get the same support connector", () => {
+  const config = renderConfig({
+    issuer,
+    supportMicrosoftTenant: second.microsoftTenant,
+    deployments: [first, second],
+  });
+  assert.deepEqual(
+    config.staticClients.map(({ allowedConnectors }) => allowedConnectors),
+    [
+      ["first-google", "xoomhq-support-admin"],
+      ["second-microsoft", "xoomhq-support-admin"],
+    ],
+  );
+  const support = config.connectors.find(({ id }) => id === "xoomhq-support-admin");
+  assert.equal(support?.type, "microsoft");
+  assert.equal(support?.config.tenant, second.microsoftTenant);
+  assert.equal(support?.config.clientID, "$XOOMHQ_SUPPORT_MICROSOFT_CLIENT_ID");
+  assert.equal(support?.config.redirectURI, `${issuer}/callback`);
+});
+
+test("support sign-in still requires a customer connector and a specific Entra tenant", () => {
+  assert.throws(() =>
+    renderConfig({ issuer, supportMicrosoftTenant: "common", deployments: [first] }),
+  );
+  assert.throws(() =>
+    renderConfig({
+      issuer,
+      supportMicrosoftTenant: second.microsoftTenant,
+      deployments: [{ ...first, googleDomain: undefined }],
+    }),
+  );
+});
+
 test("an unrestricted Microsoft tenant is rejected", () => {
   assert.throws(() =>
     renderConfig({ issuer, deployments: [{ ...second, microsoftTenant: "common" }] }),

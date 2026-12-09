@@ -23,7 +23,7 @@ import { modelConnectionErrorMessage } from "./model-credentials.js";
 export type DeploymentModelSettingsDeps = Pick<
   RouterDeps,
   "prisma" | "secrets" | "jobs" | "billing" | "modelConnectionFetch" | "modelConnectionCheck"
-> & { env: Pick<RouterDeps["env"], "adminEmails"> };
+> & { env: Pick<RouterDeps["env"], "adminEmails" | "supportAdmin"> };
 
 const SAVED = {
   deploymentModelProvider: true,

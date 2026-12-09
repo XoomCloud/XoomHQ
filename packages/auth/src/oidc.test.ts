@@ -234,6 +234,60 @@ async function start(
 async function signIn(claims?: Record<string, unknown>) {
   return request(await start(claims));
 }
+
+describe("broker support identity", () => {
+  const email = "support@example.test";
+  const userId = "aad00000-0000-0000-0000-000000000001";
+  const claims = { sub: "broker-support-subject", email, email_verified: true };
+  const identity = { connector_id: "xoomhq-support-admin", user_id: userId };
+
+  beforeEach(() => {
+    setup({
+      passwordAuth: false,
+      signupAllowlist: "@customer.example.test",
+      oidc: {
+        issuer,
+        clientId: "test-client",
+        clientSecret: "test-client-secret",
+        name: "SSO",
+        scopes: [],
+        allowSignupBypass: false,
+        supportIdentity: { email, userId },
+      },
+    });
+  });
+
+  it("admits only the assigned account outside the customer allowlist", async () => {
+    const response = await signIn({ ...claims, federated_claims: identity });
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/app");
+    expect(rows("user")).toHaveLength(1);
+    expect(await auth.isBrokerSupportAccount(String(rows("user")[0]!.id))).toBe(true);
+  });
+
+  it.each([
+    { ...claims },
+    { ...claims, federated_claims: { ...identity, connector_id: "customer-microsoft" } },
+    { ...claims, federated_claims: { ...identity, user_id: "wrong-account" } },
+    { ...claims, federated_claims: identity, email_verified: false },
+    { ...claims, federated_claims: identity, email: "employee@customer.example.test" },
+  ])("does not admit a callback that fails the support identity binding", async (invalid) => {
+    const response = await signIn(invalid);
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/sign-in");
+    expect(rows("user")).toHaveLength(0);
+    expect(rows("session")).toHaveLength(0);
+  });
+
+  it("still admits ordinary customer SSO", async () => {
+    const response = await signIn({
+      ...claims,
+      email: "employee@customer.example.test",
+      federated_claims: { connector_id: "customer-microsoft", user_id: "customer-account" },
+    });
+    expect(new URL(response.headers.get("location")!).pathname).toBe("/app");
+    expect(await auth.isBrokerSupportAccount(String(rows("user")[0]!.id))).toBe(false);
+  });
+});
+
 const rows = (model: string) => state.db[model] ?? [];
 const hashedIdentifier = (identifier: string) =>
   createHash("sha256").update(identifier).digest("base64url");

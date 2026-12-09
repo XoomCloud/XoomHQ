@@ -739,7 +739,13 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       resolveAddresses: messaging?.resolveAddresses?.bind(messaging),
       openSignup: env.messagingOpenSignup,
     },
-    env: routerEnv(env),
+    env: {
+      ...routerEnv(env),
+      supportAdmin: env.oidc?.supportIdentity && {
+        email: env.oidc.supportIdentity.email,
+        verify: auth.isBrokerSupportAccount,
+      },
+    },
   };
   const router = createRouter(routerDeps);
   const app = new Hono();
