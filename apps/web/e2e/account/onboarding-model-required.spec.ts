@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, signup } from "../helpers/helpers";
+import { captureScreenshot, rpc, signup } from "../helpers/helpers";
 
 test.afterEach(async ({ page }) => {
   // Not "wait": a handler whose fulfill() lost a race to the route teardown never settles,
@@ -7,7 +7,9 @@ test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("onboarding cannot continue with an empty or failed model catalog", async ({ page }) => {
+test("onboarding can skip model setup with an empty or failed catalog", async ({
+  page,
+}, testInfo) => {
   let unavailable: "empty" | "failed" = "empty";
   await page.route("**/rpc/me", async (route) => {
     // The reload below can cancel a profile read at any point while it is being rewritten.
@@ -35,6 +37,13 @@ test("onboarding cannot continue with an empty or failed model catalog", async (
     await expect(page.getByRole("heading", { name: "Create your first bot" })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Message Chief" })).toHaveCount(0);
   }
+  await captureScreenshot(page, testInfo, "onboarding-skip-model");
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page).toHaveURL(/\/app\/[^/?]+$/);
+  await expect(page.getByPlaceholder("Message Chief")).toBeVisible();
+  expect(await rpc(page, "models/credentials", {})).toEqual([]);
+  await page.reload();
+  await expect(page.getByPlaceholder("Message Chief")).toBeVisible();
 });
 
 test("hosted compatible providers appear in onboarding and require a key", async ({
