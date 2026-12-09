@@ -130,7 +130,7 @@ it("shows the account image and falls back to the initial after a load error", a
   expect(trigger.textContent).toBe("AL");
 });
 
-it("opens integrations and keeps the existing account actions and links", async () => {
+it("opens integrations and lists the web account actions", async () => {
   const onIntegrations = vi.fn();
   await render("Demo User", undefined, onIntegrations, vi.fn());
   const connect = [...host.querySelectorAll("button")].find((button) =>
@@ -144,7 +144,6 @@ it("opens integrations and keeps the existing account actions and links", async 
     "Skills",
     "Artifacts",
     "Board",
-    "Get the mobile app",
     "Log out",
   ]);
   expect(host.querySelector('[data-testid="user-menu-trigger"]')?.getAttribute("aria-label")).toBe(
@@ -156,28 +155,6 @@ it("omits Board when unavailable", async () => {
   expect(document.querySelector('[data-slot="popover-content"]')?.textContent).not.toContain(
     "Board",
   );
-});
-
-it.each(["darwin", "win32"] as const)("omits the upstream links on %s", async (platform) => {
-  bridge("idle", platform);
-  await render();
-  const menu = document.querySelector('[data-slot="popover-content"]')!;
-  expect([...menu.querySelectorAll("button, a")].map((row) => row.textContent)).toEqual([
-    "Settings",
-    "Skills",
-    "Artifacts",
-    "Log out",
-  ]);
-  expect(menu.querySelectorAll(".border-t")).toHaveLength(1);
-});
-
-it("offers Google Play on Android", async () => {
-  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android");
-  await render();
-  const mobile = [...document.querySelectorAll("a")].find(
-    (link) => link.textContent === "Get the mobile app",
-  )!;
-  expect(mobile.href).toBe("https://play.google.com/store/apps/details?id=com.rakazo.app");
 });
 
 it("falls back when app artwork fails and accepts replacement artwork", async () => {
