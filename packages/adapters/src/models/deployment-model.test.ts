@@ -5,6 +5,7 @@ import {
   deploymentModelProviders,
   matchingAdminDeploymentModel,
   resolveDeploymentModel,
+  sharedDeploymentModels,
 } from "./deployment-model.js";
 
 // Host credentials come from the process, so blank the ones a developer machine or CI
@@ -221,5 +222,41 @@ describe("an admin's default for everyone", () => {
     expect(providers.find((provider) => provider.id === "anthropic")?.models).toContainEqual(
       expect.objectContaining({ id: "claude-sonnet-5" }),
     );
+  });
+});
+
+describe("company-funded models", () => {
+  const env = {
+    RAKAZO_SHARED_MODELS:
+      "openai:gpt-6-luna, openai-codex:gpt-6-luna, anthropic:claude-sonnet-5, openai:gpt-6-luna",
+    OPENAI_API_KEY: "fake-openai-key",
+    ANTHROPIC_API_KEY: "fake-anthropic-key",
+  };
+
+  it("lists each runnable model once and picks the first one with a key", () => {
+    expect(sharedDeploymentModels(env).map(({ provider, id }) => [provider, id])).toEqual([
+      ["openai", "gpt-6-luna"],
+      ["anthropic", "claude-sonnet-5"],
+    ]);
+    expect(resolveDeploymentModel(env)).toMatchObject({
+      provider: "openai",
+      model: "gpt-6-luna",
+      configured: true,
+    });
+    expect(resolveDeploymentModel({ ...env, OPENAI_API_KEY: " " })).toMatchObject({
+      provider: "anthropic",
+      model: "claude-sonnet-5",
+      configured: true,
+    });
+  });
+
+  it("honors the provider allowlist without falling through to unlisted site credentials", () => {
+    expect(
+      resolveDeploymentModel({
+        ...env,
+        RAKAZO_MODEL_PROVIDER_ALLOWLIST: "openrouter",
+        OPENROUTER_API_KEY: "fake-unlisted-key",
+      }),
+    ).toMatchObject({ configured: false, key: undefined });
   });
 });

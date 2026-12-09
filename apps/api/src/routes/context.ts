@@ -37,6 +37,7 @@ import {
   runsOnHostedCredits,
   savedCatalogSelections,
   scriptedCatalogEntry,
+  sharedDeploymentModels,
   spaceCanRunCatalogModel,
   validateConnectedModelChoice,
   validateCreditOfferingChoice,
@@ -241,6 +242,16 @@ export function createRouterContext(deps: RouterDeps) {
           )
         : []),
     ];
+    const shared =
+      role === "main" && !deps.billing?.modelCreditsEnabled ? sharedDeploymentModels() : [];
+    const isShared = (entry: ModelCatalogEntry) =>
+      shared.some((choice) => choice.provider === entry.provider && choice.id === entry.id);
+    for (const entry of shared) {
+      if (
+        !merged.some((existing) => existing.provider === entry.provider && existing.id === entry.id)
+      )
+        merged.push(entry);
+    }
     for (const offering of approved) {
       if (
         !modelProviderAllowed(modelProviderAllowlist(), offering.provider) ||
@@ -265,6 +276,7 @@ export function createRouterContext(deps: RouterDeps) {
     }
     // Legacy decision protocols have their own prices, outside the bundled chat catalog.
     const canRun = (entry: ModelCatalogEntry) =>
+      isShared(entry) ||
       (entry.protocol === "decisions" && !modelCreditOfferings()) ||
       spaceCanRunCatalogModel(auth, entry);
     // A connected provider's saved choice stays listed after new users stop being offered it.
@@ -302,16 +314,19 @@ export function createRouterContext(deps: RouterDeps) {
         return offering ? { ...entry, creditOfferingId: offering.id } : entry;
       })
       .map((entry) =>
-        (
-          modelCreditOfferings()
-            ? Boolean(entry.creditOfferingId)
-            : entry.provider === auth.managedProvider ||
-              auth.managedProviders?.includes(entry.provider)
-        )
+        isShared(entry) ||
+        (modelCreditOfferings()
+          ? Boolean(entry.creditOfferingId)
+          : entry.provider === auth.managedProvider ||
+            auth.managedProviders?.includes(entry.provider))
           ? {
               ...entry,
               managed: true,
-              billing: runsOnHostedCredits(auth, entry) ? "Uses Rakazo credits" : entry.billing,
+              billing: isShared(entry)
+                ? "Uses the server's API key"
+                : runsOnHostedCredits(auth, entry)
+                  ? "Uses Rakazo credits"
+                  : entry.billing,
             }
           : entry,
       );

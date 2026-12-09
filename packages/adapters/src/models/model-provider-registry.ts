@@ -135,6 +135,7 @@ export const modelProviders = {
   },
   openai: {
     recommendedModel: "gpt-6-luna",
+    deployment: { keyEnv: "OPENAI_API_KEY", defaultModel: "gpt-6-luna" },
     media: {
       images: openAIImages,
       create: ({ apiKey, imageModel }) =>

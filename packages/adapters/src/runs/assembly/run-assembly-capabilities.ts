@@ -33,7 +33,7 @@ import { grantedPhones } from "../../devices/registry/paired-phones.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
 import { approvedModelCreditOffering } from "../../model-credits/offerings.js";
-import { resolveDeploymentModel } from "../../models/deployment-model.js";
+import { resolveDeploymentModel, sharedDeploymentModelKey } from "../../models/deployment-model.js";
 import {
   memberHoldsUnspentCreditGrant,
   ORGANIZATION_MODEL_CONNECTION_PREFIX,
@@ -113,19 +113,23 @@ export async function startTurnModel(
   const { pinnedComputerFailure, pinnedComputerModels } = parts.saved;
   const { bot, main, modelChoice, overrideCredential, settings } = parts.records;
   const runDeployment = deps.deploymentModelConfigured ? resolveDeploymentModel() : null;
+  const billingEnabled = await modelCreditBillingEnabled(deps);
   const defaults = {
     settings,
     deployment: runDeployment,
-    unspentCreditGrant:
-      (await modelCreditBillingEnabled(deps)) &&
-      (await memberHoldsUnspentCreditGrant(deps.prisma, run)),
+    unspentCreditGrant: billingEnabled && (await memberHoldsUnspentCreditGrant(deps.prisma, run)),
   };
   const runtimeFallback = runtimeFallbackModel(deps.runtime);
   const pinError =
     !pinnedComputerModels &&
     run.modelPinned &&
     !(
-      (await modelCreditBillingEnabled(deps)) &&
+      !billingEnabled &&
+      !modelChoice.modelCredentialId &&
+      sharedDeploymentModelKey(modelChoice.modelProvider, modelChoice.modelId)
+    ) &&
+    !(
+      billingEnabled &&
       (modelChoice.modelProvider === runDeployment?.provider ||
         (modelChoice.modelProvider &&
           modelChoice.modelId &&
@@ -145,9 +149,7 @@ export async function startTurnModel(
         override: modelChoice,
         overrideCredential,
         main,
-        hostedProvider: (await modelCreditBillingEnabled(deps))
-          ? resolveDeploymentModel().provider
-          : undefined,
+        hostedProvider: billingEnabled ? resolveDeploymentModel().provider : undefined,
         defaults,
       });
   const selectedProvider = selected.provider ?? runtimeFallback?.provider;

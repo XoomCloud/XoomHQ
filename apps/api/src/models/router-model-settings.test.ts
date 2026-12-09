@@ -1,17 +1,19 @@
 import { RPCHandler } from "@orpc/server/fetch";
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
-import { listPiCatalog } from "@rakazo/adapters";
+import { listPiCatalog, resolveDeploymentModel } from "@rakazo/adapters";
 import type { Actor, BillingStatus } from "@rakazo/contracts";
 import { MAX_MODEL_SETTINGS_PER_CONNECTION, REPLY_QUOTE_MAX_LENGTH } from "@rakazo/contracts";
 import { MODEL_REQUIRED_SEND_ERROR } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import type { RouterHandler } from "../router-test-support.js";
 import { appHandler, createRouter, handle } from "../router-test-support.js";
 import { createModelConnector, prepareModelReconnectSettings } from "./model-credentials.js";
 
 describe("model setup gate", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   function modelGateDeps(options: {
     agentRuntime: string;
     maxUploadSizeBytes?: number;
@@ -23,6 +25,7 @@ describe("model setup gate", () => {
     /** A default an admin saved with its key; "credits" saves it where credits ignore it. */
     adminDeploymentModel?: boolean | "credits";
     funding?: Pick<BillingStatus, "creditPurchasesEnabled" | "funding" | "balanceUsd">;
+    deploymentModel?: ReturnType<typeof resolveDeploymentModel>;
   }) {
     const prisma = {
       user: {
@@ -41,6 +44,8 @@ describe("model setup gate", () => {
           .mockResolvedValue([{ modelProvider: null, modelId: null, thinkingLevel: null }]),
       },
       userModelPreference: { findFirst: vi.fn().mockResolvedValue(null) },
+      organizationModelConnection: { findFirst: vi.fn().mockResolvedValue(null) },
+      userModelCredential: { findMany: vi.fn().mockResolvedValue([]) },
       deploymentSettings: {
         findUnique: vi.fn().mockResolvedValue(
           options.adminDeploymentModel
@@ -65,9 +70,10 @@ describe("model setup gate", () => {
         agentRuntime: options.agentRuntime,
         maxUploadSizeBytes: options.maxUploadSizeBytes,
         maxAttachmentsPerMessage: options.maxAttachmentsPerMessage,
-        defaultProvider: "openrouter",
-        defaultModel: "test-model",
-        deploymentModelConfigured: options.deploymentModelConfigured,
+        defaultProvider: options.deploymentModel?.provider ?? "openrouter",
+        defaultModel: options.deploymentModel?.model ?? "test-model",
+        deploymentModelConfigured:
+          options.deploymentModel?.configured ?? options.deploymentModelConfigured,
         deploymentModelHostCredentials: options.deploymentModelHostCredentials,
         webOrigin: "http://127.0.0.1:5173",
         screenProxySecret: "fake-test-secret",
@@ -164,6 +170,32 @@ describe("model setup gate", () => {
     await expect(response.json()).resolves.toEqual({
       json: expect.objectContaining({ needsModel: false }),
     });
+  });
+
+  it("lets a new staff member use company GPT and Claude without connecting a model", async () => {
+    vi.stubEnv("RAKAZO_SHARED_MODELS", "openai:gpt-6-luna,anthropic:claude-sonnet-5");
+    vi.stubEnv("OPENAI_API_KEY", "fake-openai-key");
+    vi.stubEnv("ANTHROPIC_API_KEY", "fake-anthropic-key");
+    const { actor, handler } = modelGateDeps({
+      agentRuntime: "pi",
+      deploymentModel: resolveDeploymentModel(),
+    });
+    const staff = { ...actor, isDeploymentOwner: false };
+    const me = await call(handler, staff, "me", null);
+    await expect(me.json()).resolves.toMatchObject({
+      json: { needsModel: false, defaultProvider: "openai", defaultModel: "gpt-6-luna" },
+    });
+    const catalog = await call(handler, staff, "models/forRole", { role: "main" });
+    const body = await catalog.json();
+    expect(catalog.status).toBe(200);
+    expect(body.json).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ provider: "openai", id: "gpt-6-luna", managed: true }),
+        expect.objectContaining({ provider: "anthropic", id: "claude-sonnet-5", managed: true }),
+      ]),
+    );
+    expect(JSON.stringify(body)).not.toContain("fake-openai-key");
+    expect(JSON.stringify(body)).not.toContain("fake-anthropic-key");
   });
 
   it("keeps an unfunded deployment model out of Settings and offers to connect one from chat", async () => {

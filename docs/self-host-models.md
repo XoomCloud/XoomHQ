@@ -14,6 +14,7 @@ picks the provider and `PI_DEFAULT_MODEL` the model:
 | ---------------------- | -------------------- | ---------------------------- |
 | `openrouter` (default) | `OPENROUTER_API_KEY` | `anthropic/claude-haiku-5.5` |
 | `anthropic`            | `ANTHROPIC_API_KEY`  | `claude-sonnet-5`            |
+| `openai`               | `OPENAI_API_KEY`     | `gpt-6-luna`                 |
 | `deepseek`             | `DEEPSEEK_API_KEY`   | `deepseek-flash`             |
 
 Pick a vision-capable model so screenshot computer tools stay available.
@@ -36,6 +37,23 @@ The Compose files also pass the standard provider key variables the agent runtim
 the API and worker, for models that have no stored credential.
 
 ### Default for everyone
+
+To offer multiple company-funded models on a self-hosted server, set `RAKAZO_SHARED_MODELS` to
+an ordered comma-separated list of exact `provider:model` pairs. Set the corresponding server
+API keys for the API and worker. For example:
+
+```dotenv
+RAKAZO_SHARED_MODELS=openai:gpt-6-luna,anthropic:claude-sonnet-5
+OPENAI_API_KEY=<company OpenAI API key>
+ANTHROPIC_API_KEY=<company Anthropic API key>
+```
+
+The first available entry is the server default when an administrator has not saved another
+default. Signed-in users get that model on their first visit and can choose an enabled company
+model or use a connected personal model in **Settings → Models**. The list honors the provider
+allowlist and ignores entries without a server key. If no entries are usable and no administrator
+has saved a default, users must connect a model. The API keys stay on the server. This setting uses
+API credentials and is ignored when model credit offerings are configured.
 
 Admins (`RAKAZO_ADMIN_EMAILS`) can set the deployment model in **Settings → Models → Default for
 everyone** instead: choose a provider that connects with an API key, paste the key and pick the

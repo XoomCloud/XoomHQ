@@ -21,7 +21,11 @@ import {
   modelCreditOfferings,
 } from "../model-credits/offerings.js";
 import type { SavedDeploymentModel } from "./deployment-model.js";
-import { adminDeploymentModel } from "./deployment-model.js";
+import {
+  adminDeploymentModel,
+  sharedDeploymentModelKey,
+  sharedDeploymentModelsEnabled,
+} from "./deployment-model.js";
 import type { ModelChoice, ModelCredential } from "./model-selection.js";
 import { findConnectedModelCredential } from "./model-selection.js";
 
@@ -61,11 +65,14 @@ export function deploymentModelRole(
   if (cheapest)
     return { primary: { provider: cheapest.provider, modelId: cheapest.modelId }, backups: [] };
   const admin = adminDeploymentModel(defaults.settings, defaults.env);
+  const useLegacyDefault = !sharedDeploymentModelsEnabled(defaults.env);
   const provider =
-    admin?.provider ?? defaults.settings?.defaultModelProvider ?? defaults.deployment?.provider;
+    admin?.provider ??
+    (useLegacyDefault ? defaults.settings?.defaultModelProvider : null) ??
+    defaults.deployment?.provider;
   const modelId =
     admin?.modelId ??
-    usableModelId(defaults.settings?.defaultModelId) ??
+    (useLegacyDefault ? usableModelId(defaults.settings?.defaultModelId) : null) ??
     usableModelId(defaults.deployment?.model);
   const offerings = modelCreditOfferings(defaults.env);
   if (
@@ -243,13 +250,25 @@ export function selectConfiguredModel(input: {
             ? modelId && approvedModelCreditOffering(provider, modelId)
             : provider === input.hostedProvider)),
     );
+  const shared = (
+    provider: string | null | undefined,
+    modelId: string | null | undefined,
+    credentialId?: string | null,
+  ) =>
+    !input.defaults.settings?.modelCreditsEnabled &&
+    !credentialId &&
+    Boolean(sharedDeploymentModelKey(provider, modelId, input.defaults.env));
   // The override provider, model and credential must win together.
-  const useOverride = hasOverride && runnable(bot?.modelProvider, overrideCredential, bot?.modelId);
+  const useOverride =
+    hasOverride &&
+    (runnable(bot?.modelProvider, overrideCredential, bot?.modelId) ||
+      shared(bot?.modelProvider, bot?.modelId, bot?.modelCredentialId));
   const useMain =
     !useOverride &&
     main !== null &&
     (Boolean(main.credentialId || main.creditOfferingId || main.organizationConnectionId) ||
-      runnable(main.provider, main.credential, main.modelId));
+      runnable(main.provider, main.credential, main.modelId) ||
+      shared(main.provider, main.modelId, main.credentialId));
   const fallback = deploymentModelRole("main", input.defaults).primary;
   const selected = useOverride
     ? {

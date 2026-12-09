@@ -29,6 +29,8 @@ import {
   loadAdminDeploymentModelKey,
   matchingAdminDeploymentModel,
   resolveDeploymentModel,
+  sharedDeploymentModelKey,
+  sharedDeploymentModelsEnabled,
 } from "../../models/deployment-model.js";
 import {
   CLOUDFLARE_AI_GATEWAY_CONFIG_MESSAGE,
@@ -141,7 +143,15 @@ export async function fleetPrepareDeps(
   };
 }
 
-function operatorModelKey(deps: ExecutorDeps, provider: string) {
+function operatorModelKey(
+  deps: ExecutorDeps,
+  provider: string,
+  modelId: string,
+  operatorFunded = false,
+) {
+  if (!operatorFunded && sharedDeploymentModelsEnabled()) {
+    return sharedDeploymentModelKey(provider, modelId);
+  }
   return provider === resolveDeploymentModel().provider ? deps.deploymentModelKey : undefined;
 }
 
@@ -235,7 +245,9 @@ export async function resolveModelKey(...args: Parameters<typeof resolveModelKey
     (!credential && deployment.provider === provider && deployment.hostCredentials);
   // Match Pi's OpenRouter fallback only when no explicit key overrides it.
   const runtimeKey =
-    material.apiKey === undefined && (provider === "openrouter" || provider === "scripted")
+    material.apiKey === undefined &&
+    (provider === "scripted" ||
+      (provider === "openrouter" && (operatorFunded || !sharedDeploymentModelsEnabled())))
       ? process.env.OPENROUTER_API_KEY
       : undefined;
   if (!material.apiKey?.trim() && !runtimeKey?.trim() && !keyless) {
@@ -436,7 +448,7 @@ async function resolveModelKeyMaterial(
           throw new UnavailableModelForAuthError(UNKNOWN_PROVIDER_MODEL);
         }
         cloudflareProviderEnv({ provider });
-        return { apiKey: operatorModelKey(deps, provider), redact: [] };
+        return { apiKey: operatorModelKey(deps, provider, modelId), redact: [] };
       }
       const plaintext = await deps.secretStore.load(row.ciphertext, row.id);
       registerSecrets?.(secretValuesToRedact(parseModelSecret(plaintext)));
@@ -547,7 +559,7 @@ async function resolveModelKeyMaterial(
     apiKey:
       admin && !(await modelCreditBillingEnabled(deps))
         ? await loadAdminDeploymentModelKey(deps.secretStore, admin.cipher)
-        : operatorModelKey(deps, provider),
+        : operatorModelKey(deps, provider, modelId, operatorFunded),
     redact: [],
   };
 }
@@ -652,7 +664,10 @@ export async function resolveConnectedModelKey(
     const adminSettings = await deps.prisma.deploymentSettings.findUnique({
       where: { id: "default" },
     });
-    if (matchingAdminDeploymentModel(adminSettings, provider, modelId)) {
+    if (
+      matchingAdminDeploymentModel(adminSettings, provider, modelId) ||
+      sharedDeploymentModelKey(provider, modelId)
+    ) {
       const resolved = await resolveModelKey(
         deps,
         scope.userId,

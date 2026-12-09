@@ -7,8 +7,8 @@ import { ClientError } from "@rakazo/core";
  * a name the registry renamed still matches. Unset or blank means every provider, exactly
  * the behavior without it.
  */
-export function modelProviderAllowlist(): ReadonlySet<string> | null {
-  const raw = process.env.RAKAZO_MODEL_PROVIDER_ALLOWLIST?.trim();
+export function modelProviderAllowlist(env = process.env): ReadonlySet<string> | null {
+  const raw = env.RAKAZO_MODEL_PROVIDER_ALLOWLIST?.trim();
   if (!raw) return null;
   const ids = new Set(
     raw

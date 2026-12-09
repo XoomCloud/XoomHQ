@@ -5,7 +5,7 @@ import { modelCreditOfferings } from "../model-credits/offerings.js";
 import { LOCAL_PROVIDER_ID, localModelIds } from "../runtime/pi/models/pi-local-provider-id.js";
 import type { PiCatalogEntry } from "../runtime/pi/models/pi-models.js";
 import { hiddenCatalogModel, listPiCatalog } from "../runtime/pi/models/pi-models.js";
-
+import { modelProviderAllowed, modelProviderAllowlist } from "./model-provider-allowlist.js";
 import { modelProviderDefinition, modelProviders } from "./model-provider-registry.js";
 import { parseModelSecret } from "./model-secret.js";
 
@@ -20,6 +20,53 @@ const HOST_CREDENTIALS = "<authenticated>";
 /** The kind of host credentials a provider authenticates with, e.g. "AWS IAM". */
 export function hostCredentialSource(provider: string): string {
   return modelProviderDefinition(provider)?.hostCredentials?.source ?? "host";
+}
+
+export function sharedDeploymentModelsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.RAKAZO_SHARED_MODELS?.trim()) && !modelCreditOfferings(env);
+}
+
+/** Only the models explicitly enabled for company-funded use on this server. */
+export function sharedDeploymentModels(env: NodeJS.ProcessEnv = process.env): PiCatalogEntry[] {
+  if (!sharedDeploymentModelsEnabled(env)) return [];
+  const configured = env.RAKAZO_SHARED_MODELS?.split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const allowlist = modelProviderAllowlist(env);
+  const available = new Map(
+    listPiCatalog()
+      .filter(
+        (entry) =>
+          eligibleDeploymentModel(entry) &&
+          modelProviderAllowed(allowlist, entry.provider) &&
+          Boolean(configuredProviderKey(entry.provider, env)),
+      )
+      .map((entry) => [`${entry.provider}:${entry.id}`, entry]),
+  );
+  return [...new Set(configured)].flatMap((pair) => {
+    const entry = available.get(pair);
+    return entry ? [entry] : [];
+  });
+}
+
+function configuredProviderKey(provider: string, env: NodeJS.ProcessEnv) {
+  const keyEnv = modelProviderDefinition(provider)?.deployment?.keyEnv;
+  return keyEnv ? env[keyEnv]?.trim() || undefined : undefined;
+}
+
+/** Runtime-only lookup. Catalog responses carry model metadata and never this key. */
+export function sharedDeploymentModelKey(
+  provider: string | null | undefined,
+  modelId: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+) {
+  if (!provider || !modelId) return undefined;
+  const canonical = canonicalPiProviderId(provider);
+  return sharedDeploymentModels(env).some(
+    (entry) => entry.provider === canonical && entry.id === modelId,
+  )
+    ? configuredProviderKey(canonical, env)
+    : undefined;
 }
 
 /**
@@ -43,6 +90,16 @@ export function resolveDeploymentModel(env: NodeJS.ProcessEnv = process.env) {
       model: selected?.modelId ?? "",
       key: undefined,
       configured: Boolean(selected),
+      hostCredentials: false,
+    };
+  }
+  if (sharedDeploymentModelsEnabled(env)) {
+    const shared = sharedDeploymentModels(env)[0];
+    return {
+      provider: shared?.provider ?? "",
+      model: shared?.id ?? "",
+      key: shared ? configuredProviderKey(shared.provider, env) : undefined,
+      configured: Boolean(shared),
       hostCredentials: false,
     };
   }

@@ -11,6 +11,7 @@ import {
   resolveMemberMainModel,
   sandboxKindCapabilities,
   selectConfiguredModel,
+  sharedDeploymentModelKey,
 } from "@rakazo/adapters";
 import type { Actor, Me } from "@rakazo/contracts";
 import {
@@ -151,6 +152,10 @@ export async function modelSetup(deps: RouterDeps, actor: Actor) {
     member &&
     (member.credential ||
       member.organizationConnectionId ||
+      (!member.credentialId &&
+        !deps.billing?.modelCreditsEnabled &&
+        !settings?.modelCreditsEnabled &&
+        sharedDeploymentModelKey(member.provider, member.modelId)) ||
       (deps.billing?.modelCreditsEnabled &&
         (await hasHostedModelCredits(deps.prisma, actor, member.provider))))
       ? member
