@@ -6,7 +6,6 @@ import type { ConnectionOwnerChoice } from "@rakazo/core";
 import { Text, TextInput, View } from "react-native";
 import { native, useResolvedAppearance, useThemedStyles } from "../../lib/native/native";
 import type { ScreenHeaderMenuProps } from "../../lib/navigation/screen-header";
-import { openExternalUrl } from "../../lib/platform/open-url";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
 import { MenuPicker } from "../ui/menu-picker";
@@ -205,7 +204,7 @@ export function AddCustomForm({
               autoCapitalize="none"
               autoCorrect={false}
               placeholder={
-                sourcePreset?.credentialHelpUrl
+                sourcePreset?.id === "github"
                   ? t`Personal access token`
                   : sourceAuth === "header"
                     ? t`API key`
@@ -213,17 +212,6 @@ export function AddCustomForm({
               }
               placeholderTextColor={native.tertiaryLabel}
               style={styles.input}
-            />
-          ) : null}
-          {sourcePreset?.credentialHelpUrl ? (
-            <NativeActionButton
-              fill={false}
-              label={t`Create a personal access token`}
-              prominence="secondary"
-              onPress={() => {
-                const helpUrl = sourcePreset.credentialHelpUrl;
-                if (helpUrl) void openExternalUrl(helpUrl);
-              }}
             />
           ) : null}
           <View style={styles.accountActions}>
