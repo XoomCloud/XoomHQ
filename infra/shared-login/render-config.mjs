@@ -165,7 +165,7 @@ export function addSupportConnector(config, tenant) {
       {
         type: "microsoft",
         id: supportConnectorId,
-        name: "XoomCloud Support",
+        name: "XoomAI Support",
         config: {
           clientID: "$XOOMHQ_SUPPORT_MICROSOFT_CLIENT_ID",
           clientSecret: "$XOOMHQ_SUPPORT_MICROSOFT_CLIENT_SECRET",

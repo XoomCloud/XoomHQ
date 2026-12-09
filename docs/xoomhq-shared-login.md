@@ -118,7 +118,7 @@ individually. Keep the support app credentials separate from the customer Micros
 Set `supportMicrosoftTenant` in the broker's `deployments.json` to the support tenant's
 directory ID. Set `XOOMHQ_SUPPORT_MICROSOFT_CLIENT_ID` and
 `XOOMHQ_SUPPORT_MICROSOFT_CLIENT_SECRET` on the broker and redeploy its rendered configuration.
-The renderer adds **XoomCloud Support** to every registered deployment's sign-in choices.
+The renderer adds **XoomAI Support** to every registered deployment's sign-in choices.
 
 Store the two identity settings below in shared private deployment configuration and apply them
 alongside each server's usual broker settings. These values are identical across deployments.
