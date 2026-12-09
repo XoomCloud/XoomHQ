@@ -29,8 +29,9 @@ vi.mock("expo-updates", () => updates);
 vi.mock("react-native", () => rn);
 vi.mock("./api", () => ({ configureClientBuild: vi.fn() }));
 
-import { IOS_APP_STORE_URL } from "@rakazo/contracts";
+import { ANDROID_APP_STORE_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
 import {
+  applyRequiredUpdate,
   clientBuildHeaders,
   FOREGROUND_UPDATE_CHECK_MS,
   mobileClientBuild,
@@ -41,6 +42,7 @@ import {
 afterEach(() => {
   updates.isEnabled = true;
   updates.createdAt = new Date("2026-10-22T09:30:15Z");
+  rn.Platform.OS = "ios";
   vi.clearAllMocks();
 });
 
@@ -87,6 +89,12 @@ describe("update required", () => {
     expect(rn.Linking.openURL).toHaveBeenCalledWith(IOS_APP_STORE_URL);
     noteClientUpdateRequired();
     expect(rn.Alert.alert).toHaveBeenCalledTimes(2);
+  });
+
+  it("opens Google Play when Android has no over-the-air update", async () => {
+    rn.Platform.OS = "android";
+    await applyRequiredUpdate();
+    expect(rn.Linking.openURL).toHaveBeenCalledExactlyOnceWith(ANDROID_APP_STORE_URL);
   });
 });
 

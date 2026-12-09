@@ -99,15 +99,7 @@ function ReleaseFreshnessNotice({
         value={daysBehind}
         one={`This server is # day behind ${latestRelease}.`}
         other={`This server is # days behind ${latestRelease}.`}
-      />{" "}
-      <a
-        className="underline underline-offset-2"
-        href="https://rakazo.com/docs/self-host-upgrading/"
-        target="_blank"
-        rel="noreferrer"
-      >
-        <Trans>How to upgrade</Trans>
-      </a>
+      />
     </Notice>
   );
 }

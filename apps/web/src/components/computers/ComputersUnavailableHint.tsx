@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@rakazo/chat-ui/hooks";
-import { Button, buttonVariants, Spinner } from "@rakazo/ui-web";
+import { Button, Spinner } from "@rakazo/ui-web";
 import { useEffect, useRef, useState } from "react";
 import type { SandboxAvailabilityPhase } from "../../lib/computers/computer-sandbox";
 import {
@@ -126,14 +126,6 @@ export function ComputersUnavailableHint({
               <Trans>Open computer settings</Trans>
             </Button>
           ) : null}
-          <a
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-            href="https://github.com/elie222/rakazo/blob/main/docs/self-host-sandbox-providers.md"
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Trans>Setup help</Trans>
-          </a>
         </div>
       ) : null}
     </div>

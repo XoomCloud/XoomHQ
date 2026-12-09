@@ -99,7 +99,7 @@ export function SidebarFooter({
 }: Props) {
   const { t } = useLingui();
   const update = useSidebarUpdate();
-  const showExternalLinks = !desktopBridge();
+  const showMobileAppLink = !desktopBridge();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
@@ -258,8 +258,8 @@ export function SidebarFooter({
                 {link.label}
               </Button>
             ))}
-            {showExternalLinks || onInvite ? <div className="my-1 border-t border-border" /> : null}
-            {showExternalLinks ? (
+            {showMobileAppLink || onInvite ? <div className="my-1 border-t border-border" /> : null}
+            {showMobileAppLink ? (
               <a
                 className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
                 href={
@@ -282,17 +282,6 @@ export function SidebarFooter({
                 <UserPlus className="text-muted-foreground" strokeWidth={1.75} />
                 <Trans>Invite friends</Trans>
               </Button>
-            ) : null}
-            {showExternalLinks ? (
-              <a
-                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-                href="https://github.com/elie222/rakazo/blob/main/docs/self-host.md"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <BookOpen className="text-muted-foreground" strokeWidth={1.75} />
-                <Trans>Docs</Trans>
-              </a>
             ) : null}
             <div className="my-1 border-t border-border" />
             <Button

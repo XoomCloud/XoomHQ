@@ -22,7 +22,8 @@ test("a fresh deployment explains where to get its first-account link", async ({
 }, testInfo) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Set up XoomHQ" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Get a setup link" })).toBeVisible();
+  await expect(page.getByText("Open the setup link from your server.")).toBeVisible();
+  await expect(page.locator('a[href*="github.com/"]')).toHaveCount(0);
   await expect(page.getByLabel("Email")).toHaveCount(0);
   await captureScreenshot(page, testInfo, "first-account-locked");
 
@@ -66,7 +67,7 @@ test("a rejected setup link returns to the setup instructions", async ({ page },
   await page.getByLabel("Password", { exact: true }).fill("fake-owner-password-123");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("alert")).toHaveText("This setup link is invalid or expired.");
-  await expect(page.getByRole("link", { name: "Get a setup link" })).toBeVisible();
+  await expect(page.getByText("Open the setup link from your server.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create account" })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "first-account-expired-link");
 

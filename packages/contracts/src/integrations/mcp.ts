@@ -180,7 +180,6 @@ export const McpSourcePresetSchema = z.object({
    * the preset connects with a bearer token. */
   signIn: z.boolean().optional(),
   featured: z.boolean().optional(),
-  credentialHelpUrl: z.url({ protocol: /^https$/ }).optional(),
 });
 export type McpSourcePreset = z.infer<typeof McpSourcePresetSchema>;
 

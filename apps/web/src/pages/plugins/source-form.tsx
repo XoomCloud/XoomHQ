@@ -217,7 +217,7 @@ export function SourceFormView({
         {(!custom || authType !== "none") && authType !== "oauth" ? (
           <Field>
             <FieldLabel htmlFor="source-credential">
-              {sourcePreset?.credentialHelpUrl ? (
+              {sourcePreset?.id === "github" ? (
                 <Trans>Personal access token</Trans>
               ) : sourcePreset ? (
                 <Trans>Bearer token</Trans>
@@ -234,18 +234,7 @@ export function SourceFormView({
               onChange={(event) => setCredential(event.target.value)}
             />
             <FieldDescription>
-              {sourcePreset?.credentialHelpUrl ? (
-                <a
-                  href={sourcePreset.credentialHelpUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  <Trans>Create a personal access token</Trans>
-                </a>
-              ) : (
-                <Trans>Credentials are encrypted and never sent to the model.</Trans>
-              )}
+              <Trans>Credentials are encrypted and never sent to the model.</Trans>
             </FieldDescription>
           </Field>
         ) : null}

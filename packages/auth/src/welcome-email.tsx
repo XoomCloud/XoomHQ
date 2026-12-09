@@ -8,9 +8,6 @@ import { emailCopy } from "./email-copy/deployment-copy.js";
 const APPS: Readonly<Record<string, string>> = {
   iPhone: IOS_APP_STORE_URL,
   Android: ANDROID_APP_STORE_URL,
-  Mac: "https://rakazo.com/api/download?platform=mac",
-  Windows: "https://rakazo.com/api/download?platform=windows",
-  Linux: "https://rakazo.com/api/download?platform=linux",
 };
 
 const stepStyle = { margin: "20px 0 4px" };
@@ -56,18 +53,6 @@ export function welcomeEmail(
           discord: (
             <Link href="https://discord.gg/RWwKa2Sn7h" style={linkStyle}>
               Discord
-            </Link>
-          ),
-        })}
-      </Text>
-      <Text style={stepStyle}>
-        <strong>3. {copy("starTitle")}</strong>
-      </Text>
-      <Text style={{ marginTop: 0 }}>
-        {withNodes(copy("star"), {
-          star: (
-            <Link href="https://github.com/elie222/rakazo" style={linkStyle}>
-              {copy("starLink")}
             </Link>
           ),
         })}

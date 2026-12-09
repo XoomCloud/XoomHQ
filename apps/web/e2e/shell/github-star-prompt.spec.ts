@@ -2,12 +2,13 @@ import { expect, test } from "@playwright/test";
 import {
   activeBotId,
   captureScreenshot,
+  clickAndWaitForRpc,
   completeOnboarding,
   rpc,
   signup,
 } from "../helpers/helpers";
 
-test("asks for a GitHub star after a few messages", async ({ page }, testInfo) => {
+test("chat does not show the star prompt from an earlier build", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await signup(page, `star-prompt-${Date.now()}@rakazo.test`, "password12", "Sample");
   await completeOnboarding(page);
@@ -16,23 +17,20 @@ test("asks for a GitHub star after a few messages", async ({ page }, testInfo) =
 
   const composer = page.getByRole("combobox", { name: /Message/ });
   await composer.fill("What should I work on today?");
-  await composer.press("Enter");
-
-  const prompt = page.getByRole("complementary", { name: "Star on GitHub" });
-  await expect(prompt).toBeVisible();
-  await expect(prompt.getByRole("link", { name: "Star on GitHub" })).toHaveAttribute(
-    "href",
-    "https://github.com/XoomCloud/XoomHQ",
+  await clickAndWaitForRpc(
+    page,
+    page.getByRole("button", { name: "Send", exact: true }),
+    "threads/send",
   );
-  await captureScreenshot(page, testInfo, "github-star-prompt");
-
-  await prompt.getByRole("button", { name: "Not now" }).click();
-  await expect(prompt).toBeHidden();
+  await expect(page.getByRole("complementary", { name: "Star on GitHub" })).toHaveCount(0);
   await page.reload();
-  await composer.fill("And tomorrow?");
-  await composer.press("Enter");
   await expect(
-    page.getByTestId("transcript").getByText("And tomorrow?", { exact: true }),
+    page.getByTestId("transcript").getByText("What should I work on today?", {
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(prompt).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("rakazo.githubStarPrompt.sent"))).toBe("5");
+  await expect(page.getByRole("complementary", { name: "Star on GitHub" })).toHaveCount(0);
+  await expect(page.locator('a[href*="github.com/"]')).toHaveCount(0);
+  await captureScreenshot(page, testInfo, "chat-without-github-prompt");
 });

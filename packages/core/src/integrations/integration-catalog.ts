@@ -24,7 +24,6 @@ export const MCP_SOURCE_PRESETS: SourcePreset[] = [
     name: "GitHub",
     url: "https://api.githubcopilot.com/mcp/readonly",
     featured: true,
-    credentialHelpUrl: "https://github.com/settings/personal-access-tokens/new",
   },
   { id: "linear", name: "Linear", url: "https://mcp.linear.app/mcp", signIn: true, featured: true },
   { id: "notion", name: "Notion", url: "https://mcp.notion.com/mcp", signIn: true, featured: true },

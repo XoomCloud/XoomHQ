@@ -472,17 +472,10 @@ export function AuthPage({
           </>
         ) : (
           <>
-            {setupError ?? (
-              <p className="text-center text-body text-muted-foreground">
-                <Trans>Open the setup link from your server.</Trans>
-              </p>
-            )}
-            <a
-              className="text-body text-muted-foreground underline"
-              href="https://github.com/elie222/rakazo/blob/main/docs/self-host-accounts.md#first-account-setup-link"
-            >
-              <Trans>Get a setup link</Trans>
-            </a>
+            {setupError}
+            <p className="text-center text-body text-muted-foreground">
+              <Trans>Open the setup link from your server.</Trans>
+            </p>
           </>
         )}
       </AuthFrame>
