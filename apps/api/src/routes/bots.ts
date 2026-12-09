@@ -853,6 +853,10 @@ export function botsRoutes(ctx: RouterContext) {
       create: authed.botSections.create.handler(async ({ context, input }) =>
         repos.createBotSection(context.actor, input),
       ),
+      reorder: authed.botSections.reorder.handler(async ({ context, input }) => {
+        await repos.reorderBotSection(context.actor, input);
+        return { ok: true as const };
+      }),
       update: authed.botSections.update.handler(async ({ context, input }) =>
         repos.updateBotSection(context.actor, input),
       ),

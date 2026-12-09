@@ -615,12 +615,12 @@ function SpaceShell({
     await composer.startFocusPrompt(bot.id, isFirstBot);
     await bestEffort("refresh bots after creating one", refreshBots());
   }
-
   const chatMenu = useChatMenu({
     bots,
     groups,
     rpc,
     sections: botSections,
+    reorderBot: roster.reorderRosterBot,
     spaceId: bootstrapMe?.spaceId,
     refreshBots,
     read,
@@ -675,8 +675,8 @@ function SpaceShell({
         toggleSidebarSection={toggleSidebarSection}
         setPanel={setPanel}
         navigate={navigate}
-        setNewSpaceOpen={dialogs.setNewSpaceOpen}
-        setCreateBotOpen={dialogs.setCreateBotOpen}
+        spaceId={bootstrapMe?.spaceId}
+        dialogs={dialogs}
         chatMenu={chatMenu}
         roster={
           <SidebarRoster
@@ -692,8 +692,7 @@ function SpaceShell({
             applyRosterDrop={rosterDrop.applyRosterDrop}
             openSpaceChat={openSpaceChat}
             openSpaceSettings={openSpaceSettings}
-            setRenameSectionTarget={dialogs.setRenameSectionTarget}
-            setDeleteSectionTarget={dialogs.setDeleteSectionTarget}
+            dialogs={dialogs}
             toggleSidebarSection={toggleSidebarSection}
             inGroup={inGroup}
             active={active}
@@ -705,6 +704,7 @@ function SpaceShell({
             setDraggedBotId={rosterDrop.setDraggedBotId}
             chatMenu={chatMenu}
             reorderRosterBot={roster.reorderRosterBot}
+            refreshBots={refreshBots}
             activeSnapshot={activeSnapshot}
             threads={openThreads}
           />

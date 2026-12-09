@@ -108,6 +108,90 @@ test("deleting a section keeps its bots and groups", async ({ page }, testInfo) 
   await expect(sidebar.getByRole("button", { name: /^Review room/ })).toBeVisible();
   await captureScreenshot(page, testInfo, "section-deleted");
 });
+test("the create menu adds empty sections and the sidebar saves section and bot order", async ({
+  page,
+}, testInfo) => {
+  await signup(page, `section-order-${Date.now()}@rakazo.test`, "password12", "Section Order");
+  await completeOnboarding(page);
+  await page.goto("/app");
+  await page.waitForURL(/\/app\/[^/]+$/);
+
+  const sidebar = page.locator("aside").first();
+  const createSection = async (name: string) => {
+    await sidebar.getByRole("button", { name: "Create", exact: true }).click();
+    const action = page.getByTestId("create-new-section");
+    await expect(action).toBeVisible();
+    if (name === "Projects") await captureScreenshot(page, testInfo, "create-section-menu");
+    await action.click();
+    const dialog = page.getByRole("dialog", { name: "New section" });
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const section = sidebar
+      .locator('[data-sidebar-group^="section:"]')
+      .filter({ has: page.getByRole("button", { name: `Collapse ${name}`, exact: true }) });
+    await expect(section).toBeVisible();
+    await expect(section.locator("[data-roster-bot-id]")).toHaveCount(0);
+  };
+  await createSection("Projects");
+  await createSection("Support");
+
+  const projects = sidebar.getByRole("button", { name: "Collapse Projects", exact: true });
+  const support = sidebar.getByRole("button", { name: "Collapse Support", exact: true });
+  const headers = sidebar.locator('[data-sidebar-group^="section:"] button[aria-expanded]');
+  const sectionOrder = () => headers.evaluateAll((items) => items.map((item) => item.textContent));
+  await expect.poll(sectionOrder).toEqual(["Projects", "Support"]);
+  await support.dragTo(projects);
+  await expect.poll(sectionOrder).toEqual(["Support", "Projects"]);
+  await projects.click({ button: "right" });
+  const actions = page.getByRole("menu", { name: "Actions for Projects" });
+  await expect(actions.getByRole("menuitem", { name: "Move up", exact: true })).toBeEnabled();
+  await captureScreenshot(page, testInfo, "sidebar-section-order-menu");
+  await actions.getByRole("menuitem", { name: "Move up", exact: true }).click();
+  await expect.poll(sectionOrder).toEqual(["Projects", "Support"]);
+
+  await support.focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect.poll(sectionOrder).toEqual(["Support", "Projects"]);
+
+  const sections = await rpc<{ id: string; name: string }[]>(page, "botSections/list", {});
+  const projectId = sections.find((section) => section.name === "Projects")!.id;
+  const chiefId = activeBotId(page);
+  const alpha = await rpc<{ id: string }>(page, "bots/create", {
+    name: "Alpha",
+    description: "",
+    instructions: "",
+    notifyOnFinish: true,
+    computerMode: "team",
+  });
+  await rpc(page, "bots/update", { botId: chiefId, sectionId: projectId });
+  await rpc(page, "bots/update", { botId: alpha.id, sectionId: projectId });
+  await page.reload();
+  await expect.poll(sectionOrder).toEqual(["Support", "Projects"]);
+
+  const projectRows = sidebar.locator(`[data-sidebar-group="section:${projectId}"]`);
+  const rows = projectRows.locator("[data-roster-bot-id]");
+  const botOrder = () =>
+    rows.evaluateAll((items) => items.map((item) => item.getAttribute("data-roster-bot-id")));
+  await expect.poll(botOrder).toEqual([chiefId, alpha.id]);
+  const alphaRow = projectRows.locator(`[data-roster-bot-id="${alpha.id}"]`);
+  await alphaRow.click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Actions for Alpha" })
+    .getByRole("menuitem", { name: "Move up", exact: true })
+    .click();
+  await expect.poll(botOrder).toEqual([alpha.id, chiefId]);
+  const saved = page.waitForResponse(
+    (response) => response.url().includes("/rpc/bots/reorder") && response.ok(),
+  );
+  await alphaRow.dragTo(projectRows.locator(`[data-roster-bot-id="${chiefId}"]`));
+  await saved;
+  await expect.poll(botOrder).toEqual([chiefId, alpha.id]);
+  await page.reload();
+  await expect.poll(botOrder).toEqual([chiefId, alpha.id]);
+  await expect.poll(sectionOrder).toEqual(["Support", "Projects"]);
+});
+
 test("bots can be reordered by drag or keyboard and keep that order", async ({ page }) => {
   const stamp = Date.now();
   await signup(page, `bot-reorder-${stamp}@rakazo.test`, "password12", "Bot Order");

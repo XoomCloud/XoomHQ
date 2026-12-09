@@ -17,7 +17,6 @@ import { MemoryProviderDescriptorSchema } from "../models/provider-settings.js";
 import { botId } from "../rpc/inputs.js";
 import { settingsScopeInput } from "../settings-scope.js";
 import { SpaceMemoryConfigSchema } from "../spaces/space.js";
-import { threadTarget } from "../threads/thread-send.js";
 import {
   AgentSecretInputSchema,
   AgentSecretSchema,
@@ -132,7 +131,18 @@ export const botsRpc = {
   },
   botSections: {
     list: oc.output(z.array(BotSectionSchema)),
-    create: oc.input(threadTarget.safeExtend({ name: BotSectionName })).output(BotSectionSchema),
+    create: oc
+      .input(
+        z
+          .object({ name: BotSectionName, botId: Id.optional(), groupId: Id.optional() })
+          .refine(({ botId, groupId }) => !botId || !groupId, "Provide at most one chat"),
+      )
+      .output(BotSectionSchema),
+    reorder: oc
+      .input(
+        z.object({ sectionId: Id, targetSectionId: Id, placement: z.enum(["before", "after"]) }),
+      )
+      .output(z.object({ ok: z.literal(true) })),
     update: oc.input(z.object({ sectionId: Id, name: BotSectionName })).output(BotSectionSchema),
     remove: oc.input(z.object({ sectionId: Id })).output(
       z.object({

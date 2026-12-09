@@ -27,6 +27,7 @@ import { SpaceSearchResults } from "../../space/SpaceSearch";
 import { useAppRail } from "../app-rail";
 import type { ChatMenuState } from "../chat/chat-context-menu";
 import type { Panel } from "../right-panel-state";
+import type { ShellDialogsState } from "../shell-dialogs";
 import type { SettingsSection } from "../shell-overlay-url";
 import { SidebarFooter } from "./sidebar-footer";
 import { SidebarHeader } from "./sidebar-header";
@@ -75,9 +76,9 @@ export function ShellSidebar({
   toggleSidebarSection,
   setPanel,
   navigate,
-  setNewSpaceOpen,
+  spaceId,
+  dialogs,
   openAgentImport,
-  setCreateBotOpen,
   chatMenu,
   roster,
   archived,
@@ -107,9 +108,9 @@ export function ShellSidebar({
   toggleSidebarSection: (key: string) => void;
   setPanel: (panel: Panel) => void;
   navigate: (path: string) => void;
-  setNewSpaceOpen: (open: boolean) => void;
+  spaceId?: string;
+  dialogs: Pick<ShellDialogsState, "setNewSectionTarget" | "setNewSpaceOpen" | "setCreateBotOpen">;
   openAgentImport: () => void;
-  setCreateBotOpen: (open: boolean) => void;
   chatMenu: ChatMenuState;
   roster: ReactNode;
   archived: ReactNode;
@@ -195,9 +196,12 @@ export function ShellSidebar({
           setMobileSidebarOpen={setMobileOpen}
           setPanel={setPanel}
           navigate={navigate}
-          setNewSpaceOpen={setNewSpaceOpen}
+          setNewSpaceOpen={dialogs.setNewSpaceOpen}
+          openNewSection={
+            spaceId ? () => dialogs.setNewSectionTarget({ kind: "empty", spaceId }) : undefined
+          }
           openAgentImport={openAgentImport}
-          setCreateBotOpen={setCreateBotOpen}
+          setCreateBotOpen={dialogs.setCreateBotOpen}
         />
         {mini ||
         !(

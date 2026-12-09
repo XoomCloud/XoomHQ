@@ -316,25 +316,6 @@ export function createRepos(
     ) {
       const { name } = input;
       return prisma.$transaction(async (tx) => {
-        const target = input.botId
-          ? await tx.bot.findFirst({
-              where: {
-                id: input.botId,
-                spaceId: actor.spaceId,
-                archivedAt: null,
-              },
-              select: { id: true },
-            })
-          : await tx.chatGroup.findFirst({
-              where: {
-                id: input.groupId,
-                spaceId: actor.spaceId,
-                archivedAt: null,
-              },
-              select: { id: true },
-            });
-        if (!target) throw new IsolationError();
-
         // Sections belong to the space: a name another member already used is the same section.
         await lockSpaceForContentCreation(tx, actor);
         const section =
@@ -356,13 +337,20 @@ export function createRepos(
                 )._max.position ?? -1) + 1,
             },
           }));
+        const memberWhere = { spaceId: actor.spaceId, archivedAt: null };
+        const data = { sectionId: section.id };
         if (input.botId) {
-          await tx.bot.update({ where: { id: target.id }, data: { sectionId: section.id } });
-        } else {
-          await tx.chatGroup.update({
-            where: { id: target.id },
-            data: { sectionId: section.id },
+          const result = await tx.bot.updateMany({
+            where: { ...memberWhere, id: input.botId },
+            data,
           });
+          if (result.count !== 1) throw new IsolationError();
+        } else if (input.groupId) {
+          const result = await tx.chatGroup.updateMany({
+            where: { ...memberWhere, id: input.groupId },
+            data,
+          });
+          if (result.count !== 1) throw new IsolationError();
         }
         return {
           id: section.id,
@@ -371,6 +359,36 @@ export function createRepos(
           createdAt: section.createdAt.toISOString(),
           updatedAt: section.updatedAt.toISOString(),
         } satisfies BotSection;
+      });
+    },
+
+    async reorderBotSection(
+      actor: Actor,
+      input: { sectionId: string; targetSectionId: string; placement: "before" | "after" },
+    ) {
+      await prisma.$transaction(async (tx) => {
+        await lockSpaceForContentCreation(tx, actor);
+        const sections = await tx.botSection.findMany({
+          where: { spaceId: actor.spaceId },
+          orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+          select: { id: true, position: true },
+        });
+        const source = sections.find((section) => section.id === input.sectionId);
+        const order = sections.filter((section) => section.id !== input.sectionId);
+        const targetIndex = order.findIndex((section) => section.id === input.targetSectionId);
+        if (!source || targetIndex === -1) throw new IsolationError();
+
+        order.splice(targetIndex + (input.placement === "after" ? 1 : 0), 0, source);
+        await Promise.all(
+          order.map((section, position) =>
+            section.position === position
+              ? null
+              : tx.botSection.updateMany({
+                  where: { id: section.id, spaceId: actor.spaceId },
+                  data: { position },
+                }),
+          ),
+        );
       });
     },
 
