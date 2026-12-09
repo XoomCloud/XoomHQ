@@ -717,7 +717,7 @@ describe("setup", () => {
     ui.startResult.resolve({ ...stackState("pulling"), layerBytes: { layer: 2.5e6 } });
     await flush();
     expect(element("stack-phase").textContent).toBe(
-      PL_MESSAGES["Downloading Rakazo…"].replace("Rakazo", "XoomHQ"),
+      PL_MESSAGES["Downloading Rakazo…"]?.replace("Rakazo", "XoomHQ"),
     );
     expect(element("stack-detail").textContent).toBe("Pobrano 3 MB");
   });
