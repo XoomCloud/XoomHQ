@@ -110,6 +110,38 @@ The provider registrations stay on the broker. Email and calendar connectors use
 permissions. To disable broker sign-in on an existing deployment, restore its previous OIDC
 settings or unset the broker OIDC settings and restart the API.
 
+## Support sign-in across deployments
+
+Register a dedicated single-tenant Microsoft Entra web app with the broker's `/callback` URL.
+In its enterprise application, require assignment and assign the named support user
+individually. Keep the support app credentials separate from the customer Microsoft app.
+Set `supportMicrosoftTenant` in the broker's `deployments.json` to the support tenant's
+directory ID. Set `XOOMHQ_SUPPORT_MICROSOFT_CLIENT_ID` and
+`XOOMHQ_SUPPORT_MICROSOFT_CLIENT_SECRET` on the broker and redeploy its rendered configuration.
+The renderer adds **XoomCloud Support** to every registered deployment's sign-in choices.
+
+Store the two identity settings below in shared private deployment configuration and apply them
+alongside each server's usual broker settings. These values are identical across deployments.
+The support app secret stays on the broker and each server still has a distinct OIDC client
+ID and secret.
+
+```dotenv
+OIDC_SUPPORT_EMAIL=support@example.com
+OIDC_SUPPORT_USER_ID=<Entra user object ID>
+AUTH_PASSWORD_ENABLED=false
+```
+
+Use broker-only sign-in on these servers. XoomHQ requires matching email, verified email claim,
+connector and Entra object ID for the support account. During initial sign-in with registration
+enabled, the bound account can join without an entry in `SIGNUP_ALLOWLIST`. It receives
+server-admin access through the linked identity without an entry in `RAKAZO_ADMIN_EMAILS`.
+Organization and Space memberships are managed separately by their owners.
+
+For an existing deployment, verify the support email has no pre-existing local account before
+enabling it. Test the support account and each customer provider on a pilot server. To revoke
+access centrally, remove the Entra assignment, then revoke active sessions on each server.
+Remove the support identity settings on any server where the role must be withdrawn immediately.
+
 For the first pilot, use a regular browser. Google blocks OAuth in embedded sign-in
 windows. Validate the desktop system-browser handoff before rolling out Google sign-in
 to Electron users. [Google OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies)

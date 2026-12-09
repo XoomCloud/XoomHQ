@@ -21,6 +21,25 @@ export interface OidcConfig {
   emailVerifiedClaim?: string;
   /** Fixed parameters added to every authorization request, such as a domain hint. */
   authorizationParams?: Record<string, string>;
+  /** Bind the reserved support email to the account assigned to the broker's support connector. */
+  supportIdentity?: { email: string; userId: string };
+}
+
+const SUPPORT_CONNECTOR_ID = "xoomhq-support-admin";
+
+function matchesSupportIdentity(claims: Record<string, unknown>, config: OidcConfig) {
+  const support = config.supportIdentity;
+  const federated = claims.federated_claims as
+    | { connector_id?: unknown; user_id?: unknown }
+    | undefined;
+  return Boolean(
+    support &&
+      federated?.connector_id === SUPPORT_CONNECTOR_ID &&
+      federated.user_id === support.userId &&
+      typeof claims.email === "string" &&
+      claims.email.toLowerCase() === support.email &&
+      oidcEmailVerified(claims),
+  );
 }
 
 /** Parameters the sign-in flow sets itself; a fixed value would break or weaken it. */
@@ -69,7 +88,15 @@ export function oidcDiscovery(config: OidcConfig) {
         discoveryUrl: `${config.issuer.replace(/\/$/, "")}/.well-known/openid-configuration`,
         clientId: config.clientId,
         clientSecret: config.clientSecret,
-        scopes: [...new Set(["openid", "email", "profile", ...config.scopes])],
+        scopes: [
+          ...new Set([
+            "openid",
+            "email",
+            "profile",
+            ...config.scopes,
+            ...(config.supportIdentity ? ["federated:id"] : []),
+          ]),
+        ],
         authorizationUrlParams: config.authorizationParams,
         pkce: true,
         accountSubject: ({ profile }) => {
@@ -208,7 +235,21 @@ export function oidcDiscovery(config: OidcConfig) {
           // The provider verifies the signature, issuer, audience and nonce first.
           const info = await (await getProvider()).getUserInfo(tokens);
           if (!info?.data || !("sub" in info.data) || info.data.sub !== claims.sub) return null;
+          const support = config.supportIdentity;
           const context = (await getOAuthState())?.serverContext;
+          if (support) {
+            // Use the verified ID token for connector provenance. Both directions must
+            // match so the support connector cannot be used for any other account.
+            const federated = claims.federated_claims as { connector_id?: unknown } | undefined;
+            const supportConnector = federated?.connector_id === SUPPORT_CONNECTOR_ID;
+            const supportEmail = info.user.email?.toLowerCase() === support.email;
+            if (
+              supportConnector !== supportEmail ||
+              (supportConnector && (!context || !matchesSupportIdentity(claims, config)))
+            )
+              return null;
+            if (supportConnector && context) context.brokerSupportVerified = true;
+          }
           if (typeof context?.reauthUserId === "string") {
             if (config.reauthenticationEnabled === false) return null;
             const startedAt = context.reauthStartedAt;
@@ -290,6 +331,7 @@ export async function isCurrentOidcAccount(
   account: { providerId: string; accountId: string; idToken?: string | null },
   issuer: string | undefined,
   key: TokenKey,
+  support?: OidcConfig,
 ) {
   if (!issuer || account.providerId !== "oidc") return false;
   const idToken = await openIdToken(key, account.idToken);
@@ -299,7 +341,8 @@ export async function isCurrentOidcAccount(
     return (
       claims.iss === issuer &&
       typeof claims.sub === "string" &&
-      account.accountId === oidcAccountSubject(issuer, claims.sub)
+      account.accountId === oidcAccountSubject(issuer, claims.sub) &&
+      (!support || matchesSupportIdentity(claims, support))
     );
   } catch {
     return false;

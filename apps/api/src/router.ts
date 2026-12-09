@@ -173,6 +173,7 @@ export interface RouterDeps {
     publishedInboundOrigin?: string;
     navLinks?: NavLink[];
     adminEmails?: string[];
+    supportAdmin?: { email: string; verify: Auth["isBrokerSupportAccount"] };
     creditCodes?: Map<string, CreditCode>;
     /** Labs features this deployment turns on for every account. */
     deploymentLabs?: LabFeature[];
@@ -243,7 +244,10 @@ export function createRouter(deps: RouterDeps) {
 }
 
 /** What the procedures read from the deployment's settings. */
-export function routerEnv(env: AppEnv): RouterDeps["env"] {
+export function routerEnv(
+  env: AppEnv,
+  verifySupportAdmin?: Auth["isBrokerSupportAccount"],
+): RouterDeps["env"] {
   return {
     inboundEmailDomain: env.inboundEmail?.domain,
     publishedInboundOrigin: env.publishedInboundOrigin,
@@ -253,6 +257,10 @@ export function routerEnv(env: AppEnv): RouterDeps["env"] {
     phoneCallRingSeconds: env.phoneCallRingSeconds,
     navLinks: env.navLinks,
     adminEmails: env.adminEmails,
+    supportAdmin:
+      env.oidc?.supportIdentity && verifySupportAdmin
+        ? { email: env.oidc.supportIdentity.email, verify: verifySupportAdmin }
+        : undefined,
     creditCodes: env.creditCodes,
     maxUploadSizeBytes: env.maxUploadSizeBytes,
     maxAttachmentsPerMessage: env.maxAttachmentsPerMessage,

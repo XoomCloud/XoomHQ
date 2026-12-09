@@ -48,6 +48,7 @@ export interface ComputerProviderConfigDeps {
     RouterDeps["env"],
     | "sandboxProvider"
     | "adminEmails"
+    | "supportAdmin"
     | "computerSettingsEnabled"
     | "computerSignInClients"
     | "computerSignInKey"

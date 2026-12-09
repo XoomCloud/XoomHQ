@@ -252,6 +252,26 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       throw new Error("OIDC_ISSUER must be an HTTPS issuer URL");
     }
   }
+  const supportEmail = optional(source.OIDC_SUPPORT_EMAIL)?.toLowerCase();
+  const supportUserId = optional(source.OIDC_SUPPORT_USER_ID)?.toLowerCase();
+  if (supportEmail || supportUserId) {
+    if (
+      !issuer ||
+      !supportEmail ||
+      !/^[^@,\s]+@[^@,\s]+\.[^@,\s]+$/.test(supportEmail) ||
+      !supportUserId ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(supportUserId)
+    ) {
+      throw new Error("Support sign-in requires OIDC, OIDC_SUPPORT_EMAIL and OIDC_SUPPORT_USER_ID");
+    }
+    if (
+      source.AUTH_PASSWORD_ENABLED !== "false" ||
+      optional(source.GOOGLE_CLIENT_ID) ||
+      optional(source.APPLE_CLIENT_ID)
+    ) {
+      throw new Error("Support sign-in requires broker-only authentication");
+    }
+  }
   for (const key of [
     "RAKAZO_FIRST_ACCOUNT_SETUP",
     "AUTH_PASSWORD_ENABLED",
@@ -302,6 +322,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
           reauthenticationEnabled: source.OIDC_REAUTHENTICATION_ENABLED !== "false",
           emailVerifiedClaim: optional(source.OIDC_EMAIL_VERIFIED_CLAIM),
           authorizationParams: oidcAuthorizationParams(source.OIDC_AUTHORIZATION_PARAMS),
+          supportIdentity:
+            supportEmail && supportUserId
+              ? { email: supportEmail, userId: supportUserId }
+              : undefined,
         }
       : undefined;
   const social = socialAuthFromFields({
