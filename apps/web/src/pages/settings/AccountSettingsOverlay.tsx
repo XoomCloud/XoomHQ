@@ -175,7 +175,7 @@ export function GeneralSettingsPanels({
           provider.id !== "oidc" && !accountSecurity.linkedProviderIds?.includes(provider.id),
       )
     : [];
-  const canLinkSso = Boolean(accountSecurity?.sso && !accountSecurity.ssoLinked);
+  const sso = accountSecurity?.sso;
   const queries = useSpaceQueries();
   const queryUserId = useQueryUserId();
   const queryClient = useQueryClient();
@@ -481,16 +481,11 @@ export function GeneralSettingsPanels({
 
       <TrustedLinkSitesSettings />
 
-      {showPassword || canLinkSso || passkeysSupported || unlinkedProviders.length > 0 ? (
+      {showPassword || sso || passkeysSupported || unlinkedProviders.length > 0 ? (
         <SettingsGroup title={<Trans>Security</Trans>}>
           {showPassword ? <ChangePasswordRow email={email} /> : null}
-          {canLinkSso ? (
-            <LinkSsoRow
-              provider={
-                accountSecurity?.sso ? { id: "oidc", name: accountSecurity.sso.name } : undefined
-              }
-              onSecurity={setAccountSecurity}
-            />
+          {sso ? (
+            <LinkSsoRow provider={{ id: "oidc", name: sso.name }} onSecurity={setAccountSecurity} />
           ) : null}
           {unlinkedProviders.map((provider) => (
             <LinkSsoRow key={provider.id} provider={provider} onSecurity={setAccountSecurity} />

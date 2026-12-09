@@ -22,6 +22,7 @@ export function ChatHeader({
   activeSnapshot,
   phoneCallsEnabled,
   conversationThreadId,
+  openThreads,
   meetingsEnabled,
   voiceReady,
   inCall,
@@ -36,6 +37,7 @@ export function ChatHeader({
   activeSnapshot: ThreadSnapshot | null;
   phoneCallsEnabled: boolean;
   conversationThreadId?: string;
+  openThreads?: { activeTitle?: string; ids: readonly string[] };
   meetingsEnabled?: boolean;
   /** False while the voice status loads or no voice is connected; the button then opens voice settings. */
   voiceReady: boolean;
@@ -94,7 +96,7 @@ export function ChatHeader({
             <span className="block truncate text-body-lg font-medium text-foreground" dir="auto">
               {inGroup
                 ? (activeGroup?.name ?? activeSnapshot?.groupName ?? t`Group`)
-                : (activeSnapshot?.conversationTitle ?? active?.name)}
+                : (openThreads?.activeTitle ?? activeSnapshot?.conversationTitle ?? active?.name)}
             </span>
           </span>
         </Button>
@@ -103,7 +105,11 @@ export function ChatHeader({
       )}
       <div className="flex items-center justify-self-end gap-2">
         {!inGroup && active ? (
-          <BotThreads botId={active.id} conversationThreadId={conversationThreadId} />
+          <BotThreads
+            botId={active.id}
+            conversationThreadId={conversationThreadId}
+            openThreadIds={openThreads?.ids}
+          />
         ) : null}
         {phoneCallsEnabled && !inGroup && active ? (
           <IconTooltip label={inCall ? t`Open call` : t`Call`}>

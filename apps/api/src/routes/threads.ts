@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import { createAdapterContext, runJobKey } from "@rakazo/adapter-kit";
 import {
@@ -15,6 +16,7 @@ import {
   CALL_CLIENT_NONCE_PREFIX,
   ClientError,
   callClientNonce,
+  escapeSearchWildcards,
   expandSkillReferencesInPrompt,
   QUEUE_HOLDING_RUN_STATUSES,
 } from "@rakazo/core";
@@ -31,8 +33,10 @@ import {
   loadMessageAuthor,
   lockSpaceForContentCreation,
   lockSpaceGroup,
+  readStateFor,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   touchGroupUpdatedAt,
+  unreadFor,
   withTransactionRetry,
 } from "@rakazo/db";
 import { HANG_UP_PROMPT } from "../bots/hidden-turns.prompt.js";
@@ -151,7 +155,18 @@ export function threadsRoutes(ctx: RouterContext) {
           const bot = await createRepos(deps.prisma).getBot(actor, input.botId, {
             includeArchived: true,
           });
-          const where = { conversationBotId: bot.id, spaceId: actor.spaceId };
+          const where: Prisma.ThreadWhereInput = {
+            conversationBotId: bot.id,
+            spaceId: actor.spaceId,
+            ...(input.q
+              ? {
+                  conversationTitle: {
+                    contains: escapeSearchWildcards(input.q),
+                    mode: "insensitive",
+                  },
+                }
+              : {}),
+          };
           if (input.before) {
             await resolveThreadTarget(
               deps.prisma,
@@ -180,6 +195,35 @@ export function threadsRoutes(ctx: RouterContext) {
           };
         },
       ),
+      sidebarBotThreads: authed.threads.sidebarBotThreads.handler(
+        async ({ context: { actor }, input }) => {
+          const rows = await deps.prisma.thread.findMany({
+            where: {
+              id: { in: input.threadIds },
+              spaceId: actor.spaceId,
+              conversationBot: { archivedAt: null },
+            },
+            select: {
+              id: true,
+              conversationBotId: true,
+              conversationTitle: true,
+              reads: readStateFor(actor.userId),
+            },
+          });
+          return rows.flatMap((row) =>
+            row.conversationBotId
+              ? [
+                  {
+                    id: row.id,
+                    botId: row.conversationBotId,
+                    title: row.conversationTitle ?? "",
+                    unread: unreadFor(row),
+                  },
+                ]
+              : [],
+          );
+        },
+      ),
       createBotThread: authed.threads.createBotThread.handler(
         async ({ context: { actor }, input }) => {
           return deps.prisma.$transaction(async (tx) => {
@@ -189,17 +233,45 @@ export function threadsRoutes(ctx: RouterContext) {
               select: { id: true },
             });
             if (!bot) throw new ORPCError("NOT_FOUND");
-            const thread = await tx.thread.create({
-              data: {
-                spaceId: actor.spaceId,
-                userId: actor.userId,
-                conversationBotId: bot.id,
-                conversationTitle: input.title,
-              },
-              select: { id: true },
-            });
-            return { id: thread.id, title: input.title };
+            const data = {
+              spaceId: actor.spaceId,
+              userId: actor.userId,
+              conversationBotId: bot.id,
+              conversationTitle: input.title,
+            };
+            // The first message and its uploads can be retried in the same conversation.
+            const id = input.clientNonce
+              ? `thread-${createHash("sha256")
+                  .update(JSON.stringify([actor.spaceId, actor.userId, bot.id, input.clientNonce]))
+                  .digest("hex")}`
+              : undefined;
+            const select = { id: true, conversationTitle: true } as const;
+            const thread = id
+              ? await tx.thread.upsert({
+                  where: { id },
+                  create: { id, ...data },
+                  update: {},
+                  select,
+                })
+              : await tx.thread.create({ data, select });
+            return { id: thread.id, title: thread.conversationTitle ?? input.title };
           });
+        },
+      ),
+      renameBotThread: authed.threads.renameBotThread.handler(
+        async ({ context: { actor }, input }) => {
+          const target = await resolveThreadTarget(deps.prisma, actor, input);
+          const { count } = await deps.prisma.thread.updateMany({
+            where: {
+              id: target.threadId,
+              conversationBotId: input.botId,
+              spaceId: actor.spaceId,
+              conversationBot: { archivedAt: null },
+            },
+            data: { conversationTitle: input.title },
+          });
+          if (!count) throw new ORPCError("NOT_FOUND");
+          return { ok: true as const };
         },
       ),
       head: authed.threads.head.handler(async ({ context, input }) => {

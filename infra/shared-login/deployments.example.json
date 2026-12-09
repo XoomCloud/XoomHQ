@@ -1,0 +1,11 @@
+{
+  "issuer": "https://auth.example.com",
+  "deployments": [
+    {
+      "id": "example-company",
+      "origin": "https://xoomhq.example.com",
+      "googleDomain": "example.com",
+      "microsoftTenant": "12345678-abcd-4321-abcd-123456789012"
+    }
+  ]
+}

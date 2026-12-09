@@ -34,11 +34,13 @@ const message: NotificationMessage = {
 
 function deps({
   notifyOnFinish = true,
+  namedThread = false,
   groupId = null as string | null,
   publish = vi.fn(async () => undefined),
   members = ["user-1"],
 } = {}) {
   const send = vi.fn(async () => undefined);
+  const bot = { id: "bot-1", name: "Scout", color: "#000000", avatarSet: "", notifyOnFinish };
   const value = {
     prisma: {
       spaceMember: {
@@ -47,7 +49,8 @@ function deps({
       },
       thread: {
         findFirst: async () => ({
-          bot: { id: "bot-1", name: "Scout", color: "#000000", avatarSet: "", notifyOnFinish },
+          bot: namedThread ? null : bot,
+          conversationBot: namedThread ? bot : null,
           group: null,
           groupId,
         }),
@@ -56,8 +59,8 @@ function deps({
       routine: { findUnique: async () => null },
       run: {
         findFirst: async () => ({
-          bot: { id: "bot-1", name: "Scout", color: "#000000", avatarSet: "", notifyOnFinish },
-          thread: { groupId },
+          bot,
+          thread: { groupId, conversationBotId: namedThread ? bot.id : null },
         }),
       },
     },
@@ -208,6 +211,29 @@ describe("notifications in a shared Space", () => {
       "user-2",
       expect.objectContaining({ threadId: "thread-1" }),
     );
+  });
+
+  it("routes messages and replies to the named conversation", async () => {
+    const { value, publish } = deps({ members: shared, namedThread: true });
+    await notifyMemberMessage(value, {
+      spaceId: "space-1",
+      threadId: "thread-1",
+      authorUserId: "user-1",
+      text: "Hello from this thread",
+    });
+    expect(publish).toHaveBeenCalledExactlyOnceWith(
+      "user-2",
+      expect.objectContaining({ botId: "bot-1", conversationThreadId: "thread-1" }),
+    );
+    publish.mockClear();
+    await notifyRun(value, run, message);
+    expect(publish).toHaveBeenCalledTimes(shared.length);
+    for (const userId of shared) {
+      expect(publish).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ botId: "bot-1", conversationThreadId: "thread-1" }),
+      );
+    }
   });
 
   it("sends nothing for a message in a muted chat or a Space of one", async () => {

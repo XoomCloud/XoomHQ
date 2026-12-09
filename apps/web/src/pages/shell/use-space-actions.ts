@@ -1,3 +1,5 @@
+import type { Bot } from "@rakazo/contracts";
+import { bestEffort } from "@rakazo/logging/best-effort";
 import type { RefObject } from "react";
 import type { createSpaceRpc, RpcClient } from "../../lib/query/rpc";
 import { selectedSpaceId, selectSpace } from "../../lib/query/rpc";
@@ -6,7 +8,7 @@ import type { useSpaceRoster } from "./sidebar/use-space-roster";
 
 type Roster = ReturnType<typeof useSpaceRoster>;
 
-/** Renaming, removing, and leaving a space; leaving the open one reloads like a space switch. */
+/** Space membership changes and opening bots added to the space. */
 export function useSpaceActions({
   rpc,
   alive,
@@ -14,6 +16,8 @@ export function useSpaceActions({
   refreshBots,
   bootstrapMe,
   closePanel,
+  addCreatedBot,
+  openBot,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
   alive: RefObject<boolean>;
@@ -21,6 +25,8 @@ export function useSpaceActions({
   refreshBots: Roster["refreshBots"];
   bootstrapMe: Roster["bootstrapMe"];
   closePanel: () => void;
+  addCreatedBot: Roster["addCreatedBot"];
+  openBot: (id: string) => void;
 }) {
   async function renameSpace(spaceId: string, name: string, client: RpcClient) {
     await commitSpaceRename({
@@ -61,5 +67,16 @@ export function useSpaceActions({
     await refreshBots(true);
   }
 
-  return { renameSpace, removeSpace, leftSpace };
+  function openCreatedBot(bot: Bot) {
+    addCreatedBot(bot);
+    openBot(bot.id);
+    closePanel();
+  }
+
+  function openBotFromOverlay(bot: Bot) {
+    openCreatedBot(bot);
+    void bestEffort("refresh bots after opening one", refreshBots());
+  }
+
+  return { renameSpace, removeSpace, leftSpace, openCreatedBot, openBotFromOverlay };
 }

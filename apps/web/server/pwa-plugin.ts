@@ -20,7 +20,7 @@ export function webManifest() {
     name: webBrand.name,
     short_name: webBrand.name,
     description: "Your team of always-on agents.",
-    start_url: "/",
+    start_url: "/connect",
     scope: "/",
     display: "standalone",
     background_color: webBrand.darkBackground,

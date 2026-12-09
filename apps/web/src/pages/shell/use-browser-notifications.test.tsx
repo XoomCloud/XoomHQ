@@ -82,9 +82,14 @@ const bots = [{ id: "bot-b", name: "Scout", notifyOnFinish: true } as Bot];
 const groups: Array<{ id: string; snoozedUntil?: string | null }> = [{ id: "group-g" }];
 const roster = { changed: vi.fn() };
 
-type HarnessProps = { botId?: string; groupId?: string; notificationSounds?: boolean };
+type HarnessProps = {
+  botId?: string;
+  groupId?: string;
+  conversationThreadId?: string;
+  notificationSounds?: boolean;
+};
 
-function Harness({ botId, groupId, notificationSounds }: HarnessProps) {
+function Harness({ botId, groupId, conversationThreadId, notificationSounds }: HarnessProps) {
   hook = useBrowserNotifications(
     noBots,
     { current: bots },
@@ -92,6 +97,7 @@ function Harness({ botId, groupId, notificationSounds }: HarnessProps) {
       rpc,
       activeBotId: { current: botId },
       activeGroupId: { current: groupId },
+      conversationThreadId,
       openChat,
       notificationSounds,
       meId: "user-1",
@@ -242,6 +248,20 @@ describe("useBrowserNotifications chat alerts", () => {
     await open({ botId: "bot-b" });
     await send({ kind: "help", externalConversationId: "conv-1", threadId: "thread-c" });
     expect(shown()).toHaveLength(1);
+  });
+
+  it("alerts for a sibling thread and opens it from the notification", async () => {
+    vi.spyOn(window, "focus").mockImplementation(() => undefined);
+    await open({ botId: "bot-b", conversationThreadId: "planning" });
+    await send({ threadId: "planning", conversationThreadId: "planning" });
+    expect(FakeNotification.shown).toHaveLength(0);
+
+    await send({ threadId: "research", conversationThreadId: "research" });
+    expect(FakeNotification.shown).toHaveLength(1);
+    FakeNotification.shown[0]?.onclick?.();
+    expect(openChat).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ botId: "bot-b", conversationThreadId: "research" }),
+    );
   });
 
   it("skips the open group's alerts", async () => {

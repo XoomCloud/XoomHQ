@@ -1224,6 +1224,8 @@ export async function sendThreadMessage(
   await deps.events.notify(target.threadId, committed.eventSeq);
   if (committed.runs.length > 0 || committed.routineRuns.length > 0)
     await deps.events.publishSpaceChange?.(actor.spaceId, "runs");
+  else if (target.kind === "bot" && target.bot.thread?.id !== target.threadId)
+    void deps.events.publishRosterChange?.({ spaceIds: [actor.spaceId] });
   if (
     memberMessageAlerts({
       callId,

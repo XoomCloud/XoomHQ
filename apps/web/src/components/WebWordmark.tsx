@@ -1,15 +1,33 @@
 import { webBrand } from "../brand";
 
 export function WebWordmark({ size }: { size: "auth" | "sidebar" }) {
-  return (
-    <span className="inline-flex min-w-0 shrink items-center" data-testid="web-wordmark">
+  if (size === "auth") {
+    return (
       <img
-        className={size === "auth" ? "h-auto w-48 max-w-full" : "h-auto w-24 max-w-full"}
-        src={webBrand.wordmarkPath}
         alt={webBrand.name}
-        width={960}
-        height={224}
+        className="h-auto w-52 max-w-full"
+        data-testid="web-wordmark"
+        src={webBrand.wordmarkPath}
+        width={620}
+        height={207}
       />
+    );
+  }
+
+  return (
+    <span
+      className="inline-flex min-w-0 shrink items-center gap-2 text-body-sm font-semibold tracking-tight"
+      data-testid="web-wordmark"
+    >
+      <img
+        aria-hidden="true"
+        alt=""
+        className="shrink-0 rounded-md"
+        src={webBrand.iconPath}
+        width={20}
+        height={20}
+      />
+      <span className="truncate">{webBrand.name}</span>
     </span>
   );
 }

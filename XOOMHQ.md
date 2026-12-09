@@ -38,6 +38,10 @@ In the installed Rakazo stack, use a Compose overlay to set only `services.web.i
 The web app and desktop setup use the XoomHQ wordmark in `apps/web/public/xoomhq/wordmark.png`.
 The supplied square XoomHQ artwork is used for installed web and desktop app icons.
 
+## Shared sign-in
+
+Use the [shared sign-in deployment guide](docs/xoomhq-shared-login.md) to connect customer servers to Google Workspace and Microsoft Entra through one login service.
+
 ## Desktop releases
 
 On first launch, choose **Existing instance** and enter your own server address,

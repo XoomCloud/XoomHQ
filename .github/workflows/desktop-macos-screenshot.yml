@@ -44,7 +44,15 @@ jobs:
           icon_file="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist")"
           [[ "$icon_file" == *.icns ]] || icon_file="$icon_file.icns"
           iconutil -c iconset "$app/Contents/Resources/$icon_file" -o "$RUNNER_TEMP/xoomhq.iconset"
-          test -s "$RUNNER_TEMP/xoomhq.iconset/icon_128x128@2x.png"
+          pnpm --filter @rakazo/ui-tokens exec node --input-type=module - \
+            "$PWD/apps/desktop/assets/icon-macos.png" "$RUNNER_TEMP/xoomhq.iconset/icon_512x512@2x.png" <<'JS'
+          import assert from "node:assert/strict";
+          import sharp from "sharp";
+          const [source, packaged] = await Promise.all(
+            process.argv.slice(2).map((file) => sharp(file).ensureAlpha().raw().toBuffer()),
+          );
+          assert(source.equals(packaged), "The packaged icon must match the rounded source artwork.");
+          JS
         env:
           RAKAZO_ALLOW_DEV_SECRETS: "1"
       - name: Capture packaged macOS setup window and Dock
