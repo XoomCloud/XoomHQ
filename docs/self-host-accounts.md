@@ -226,7 +226,7 @@ OIDC_CLIENT_ID=replace-with-client-id
 OIDC_CLIENT_SECRET=replace-with-client-secret
 OIDC_NAME=SSO
 OIDC_SCOPES=openid email profile
-AUTH_PASSWORD_ENABLED=true
+AUTH_PASSWORD_ENABLED=false
 OIDC_ALLOW_SIGNUP_BYPASS=false
 OIDC_EMAIL_VERIFIED_CLAIM=
 OIDC_REAUTHENTICATION_ENABLED=true
@@ -298,8 +298,11 @@ when the IdP controls who may join this deployment. It does **not** reopen close
 and does not change email verification claims or linking rules. Existing admitted accounts can
 sign in while registration is closed.
 
-Set `AUTH_PASSWORD_ENABLED=false` for SSO-only operation. Password sign-in, signup, password
-reset and password mutation endpoints are disabled server-side, and sign-in forms are hidden.
+OIDC deployments default to SSO-only when `AUTH_PASSWORD_ENABLED` is unset. You can also
+set it to `false` explicitly. Password sign-in, signup, password reset and password mutation
+endpoints are disabled server-side, and sign-in forms are hidden. An existing password
+deployment may explicitly set `AUTH_PASSWORD_ENABLED=true` while users link their SSO
+identities. That setting is incompatible with broker support sign-in.
 The API refuses to start in this mode unless all OIDC credentials are configured. It can still
 start while discovery is temporarily unavailable: the provider remains registered, sign-in
 returns a temporary error, and background retries recover without restarting. Discovery is lazy

@@ -76,6 +76,18 @@ test("all broker clients retain their own providers and get the same support con
   assert.equal(support?.config.redirectURI, `${issuer}/callback`);
 });
 
+test("a renamed deployment registers its new origin and port for both sign-in options", () => {
+  const origin = "https://new-server.example.com:10000";
+  const config = renderConfig({
+    issuer,
+    supportMicrosoftTenant: second.microsoftTenant,
+    deployments: [{ ...first, origin }],
+  });
+  const [client] = config.staticClients;
+  assert.deepEqual(client.redirectURIs, [`${origin}/api/auth/callback/oidc`]);
+  assert.deepEqual(client.allowedConnectors, ["first-google", "xoomhq-support-admin"]);
+});
+
 test("support sign-in still requires a customer connector and a specific Entra tenant", () => {
   assert.throws(() =>
     renderConfig({ issuer, supportMicrosoftTenant: "common", deployments: [first] }),

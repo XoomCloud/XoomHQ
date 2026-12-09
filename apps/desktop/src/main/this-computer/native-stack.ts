@@ -549,7 +549,6 @@ export class NativeStackController extends StackLifecycle {
       ...appEnv,
       API_HOST: "127.0.0.1",
       API_PORT: String(ports.api),
-      AUTH_PASSWORD_ENABLED: stackEnv.get("AUTH_PASSWORD_ENABLED") || "true",
       AUTH_BREACHED_PASSWORD_CHECK_ENABLED:
         stackEnv.get("AUTH_BREACHED_PASSWORD_CHECK_ENABLED") || "false",
     });

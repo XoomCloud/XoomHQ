@@ -252,6 +252,20 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       throw new Error("OIDC_ISSUER must be an HTTPS issuer URL");
     }
   }
+  for (const key of [
+    "RAKAZO_FIRST_ACCOUNT_SETUP",
+    "AUTH_PASSWORD_ENABLED",
+    "AUTH_BREACHED_PASSWORD_CHECK_ENABLED",
+    "OIDC_ALLOW_SIGNUP_BYPASS",
+    "OIDC_REAUTHENTICATION_ENABLED",
+  ]) {
+    const value = source[key];
+    if (value && !["true", "false"].includes(value))
+      throw new Error(`${key} must be true or false`);
+  }
+  const passwordAuth = source.AUTH_PASSWORD_ENABLED
+    ? source.AUTH_PASSWORD_ENABLED === "true"
+    : !issuer;
   const supportEmail = optional(source.OIDC_SUPPORT_EMAIL)?.toLowerCase();
   const supportUserId = optional(source.OIDC_SUPPORT_USER_ID)?.toLowerCase();
   if (supportEmail || supportUserId) {
@@ -265,23 +279,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       throw new Error("Support sign-in requires OIDC, OIDC_SUPPORT_EMAIL and OIDC_SUPPORT_USER_ID");
     }
     if (
-      source.AUTH_PASSWORD_ENABLED !== "false" ||
+      passwordAuth ||
       optional(source.GOOGLE_CLIENT_ID) ||
       optional(source.APPLE_CLIENT_ID)
     ) {
       throw new Error("Support sign-in requires broker-only authentication");
     }
-  }
-  for (const key of [
-    "RAKAZO_FIRST_ACCOUNT_SETUP",
-    "AUTH_PASSWORD_ENABLED",
-    "AUTH_BREACHED_PASSWORD_CHECK_ENABLED",
-    "OIDC_ALLOW_SIGNUP_BYPASS",
-    "OIDC_REAUTHENTICATION_ENABLED",
-  ]) {
-    const value = source[key];
-    if (value && !["true", "false"].includes(value))
-      throw new Error(`${key} must be true or false`);
   }
   // A typo that read as "open" would expose registration, so refuse anything unrecognized.
   // Empty means unset, as before.
@@ -293,7 +296,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   // Fail at boot rather than on the first review, which would quietly ask every time.
   autoReviewMinConfidence(source);
   liveModelCatalogEnabled(source);
-  const passwordAuth = source.AUTH_PASSWORD_ENABLED !== "false";
   const firstAccountSetup = source.RAKAZO_FIRST_ACCOUNT_SETUP === "true";
   if (
     firstAccountSetup &&

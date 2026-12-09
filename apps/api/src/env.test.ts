@@ -436,6 +436,24 @@ describe("OIDC environment", () => {
       loadEnv({ ...base, ...oidc, OIDC_AUTHORIZATION_PARAMS: "prompt=select_account&prompt=none" }),
     ).toThrow("OIDC_AUTHORIZATION_PARAMS sets prompt twice");
   });
+  it("defaults to SSO-only when OIDC is configured and preserves explicit password opt-in", () => {
+    expect(loadEnv(base).passwordAuth).toBe(true);
+    expect(loadEnv({ ...base, ...oidc }).passwordAuth).toBe(false);
+    expect(loadEnv({ ...base, ...oidc, AUTH_PASSWORD_ENABLED: "" }).passwordAuth).toBe(false);
+    expect(loadEnv({ ...base, ...oidc, AUTH_PASSWORD_ENABLED: "true" }).passwordAuth).toBe(true);
+  });
+  it("uses the same SSO-only default for a pinned support admin", () => {
+    const support = {
+      ...base,
+      ...oidc,
+      OIDC_SUPPORT_EMAIL: "support@example.test",
+      OIDC_SUPPORT_USER_ID: "12345678-abcd-4321-abcd-123456789012",
+    };
+    expect(loadEnv(support).passwordAuth).toBe(false);
+    expect(() => loadEnv({ ...support, AUTH_PASSWORD_ENABLED: "true" })).toThrow(
+      "Support sign-in requires broker-only authentication",
+    );
+  });
   it("guards password-only lockout without contacting discovery", () => {
     expect(() => loadEnv({ ...base, AUTH_PASSWORD_ENABLED: "false" })).toThrow(/requires OIDC/);
     expect(loadEnv({ ...base, ...oidc, AUTH_PASSWORD_ENABLED: "false" }).passwordAuth).toBe(false);
