@@ -1,14 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { NavLink } from "@rakazo/contracts";
-import { ANDROID_APP_STORE_URL, IOS_APP_STORE_URL } from "@rakazo/contracts";
-import {
-  AppMarkStack,
-  Button,
-  buttonVariants,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@rakazo/ui-web";
+import { AppMarkStack, Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
 import {
   BookOpen,
   Building2,
@@ -23,7 +15,6 @@ import {
   Plus,
   ScrollText,
   Settings,
-  Smartphone,
   SquareKanban,
   UserPlus,
   UserRound,
@@ -31,7 +22,6 @@ import {
 import { useLayoutEffect, useRef, useState } from "react";
 import { useSidebarUpdate } from "../../../components/DesktopUpdates";
 import { IconTooltip } from "../../../components/IconTooltip";
-import { desktopBridge } from "../../../lib/platform/desktop";
 import type { Organization } from "../../../lib/spaces/organizations";
 
 type Props = {
@@ -99,7 +89,6 @@ export function SidebarFooter({
 }: Props) {
   const { t } = useLingui();
   const update = useSidebarUpdate();
-  const showMobileAppLink = !desktopBridge();
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
@@ -258,20 +247,7 @@ export function SidebarFooter({
                 {link.label}
               </Button>
             ))}
-            {showMobileAppLink || onInvite ? <div className="my-1 border-t border-border" /> : null}
-            {showMobileAppLink ? (
-              <a
-                className={`${buttonVariants({ variant: "ghost", size: "lg" })} w-full justify-start gap-2.5 font-normal`}
-                href={
-                  /Android/i.test(navigator.userAgent) ? ANDROID_APP_STORE_URL : IOS_APP_STORE_URL
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Smartphone className="text-muted-foreground" strokeWidth={1.75} />
-                <Trans>Get the mobile app</Trans>
-              </a>
-            ) : null}
+            {onInvite ? <div className="my-1 border-t border-border" /> : null}
             {onInvite ? (
               <Button
                 variant="ghost"
