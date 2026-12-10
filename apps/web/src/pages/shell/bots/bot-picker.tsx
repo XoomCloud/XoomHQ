@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Bot } from "@rakazo/contracts";
+import type { Bot, Permission } from "@rakazo/contracts";
 import {
   BotAvatar,
   Command,
@@ -15,6 +15,7 @@ import { IconTooltip } from "../../../components/IconTooltip";
 
 export function BotCreatePicker({
   bots,
+  can = () => true,
   onCreateBot,
   onImportAgent,
   onOpenBot,
@@ -23,6 +24,7 @@ export function BotCreatePicker({
   onCreateSection,
 }: {
   bots: Bot[];
+  can?: (permission: Permission) => boolean;
   onCreateBot: () => void;
   /** The other way to get a bot: bring one over from another assistant. */
   onImportAgent: () => void;
@@ -79,7 +81,7 @@ export function BotCreatePicker({
             <Trans>No bots match</Trans>
           </CommandEmpty>
           <CommandGroup className="shrink-0">
-            {showCreate ? (
+            {can("botCreate") && showCreate ? (
               <CommandItem
                 value="create-new-bot"
                 data-testid="create-new-bot"
@@ -92,7 +94,7 @@ export function BotCreatePicker({
                 {createLabel}
               </CommandItem>
             ) : null}
-            {showImport ? (
+            {can("botCreate") && showImport ? (
               <CommandItem
                 value="import-agent"
                 data-testid="create-import-agent"
@@ -105,18 +107,20 @@ export function BotCreatePicker({
                 {importLabel}
               </CommandItem>
             ) : null}
-            <CommandItem
-              value="create-group"
-              data-testid="create-new-group"
-              onSelect={() => onCreateGroup()}
-              className="gap-2"
-            >
-              <span className="flex size-[22px] shrink-0 items-center justify-center">
-                <Users size={16} strokeWidth={1.8} aria-hidden="true" />
-              </span>
-              <Trans>New group chat</Trans>
-            </CommandItem>
-            {onCreateSection && showSection ? (
+            {can("groups") ? (
+              <CommandItem
+                value="create-group"
+                data-testid="create-new-group"
+                onSelect={() => onCreateGroup()}
+                className="gap-2"
+              >
+                <span className="flex size-[22px] shrink-0 items-center justify-center">
+                  <Users size={16} strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                <Trans>New group chat</Trans>
+              </CommandItem>
+            ) : null}
+            {can("botRoster") && onCreateSection && showSection ? (
               <CommandItem
                 value="create-section"
                 data-testid="create-new-section"
@@ -129,23 +133,25 @@ export function BotCreatePicker({
                 {sectionLabel}
               </CommandItem>
             ) : null}
-            <CommandItem
-              value="create-space"
-              data-testid="create-new-space"
-              onSelect={() => onCreateSpace()}
-              className="gap-2"
-            >
-              <span className="flex size-[22px] shrink-0 items-center justify-center">
-                <Lock size={16} strokeWidth={1.8} aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1 truncate">
-                <Trans>New private space</Trans>
-              </span>
-              <PickerInfo
-                testId="picker-info-space"
-                label={t`Private workspace with its own bots and groups.`}
-              />
-            </CommandItem>
+            {can("spaceCreate") ? (
+              <CommandItem
+                value="create-space"
+                data-testid="create-new-space"
+                onSelect={() => onCreateSpace()}
+                className="gap-2"
+              >
+                <span className="flex size-[22px] shrink-0 items-center justify-center">
+                  <Lock size={16} strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  <Trans>New private space</Trans>
+                </span>
+                <PickerInfo
+                  testId="picker-info-space"
+                  label={t`Private workspace with its own bots and groups.`}
+                />
+              </CommandItem>
+            ) : null}
           </CommandGroup>
           <CommandSeparator className="shrink-0" />
           <CommandGroup className="min-h-0 max-h-60 overflow-y-auto">

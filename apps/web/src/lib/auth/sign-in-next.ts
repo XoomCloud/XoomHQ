@@ -40,6 +40,7 @@ export function signInNext(next: string | null): string | null {
     next === "/admin/plugins" ||
     next === "/admin/access" ||
     next === "/admin/defaults" ||
+    next === "/admin/permissions" ||
     // The model-connection email opens the connect step.
     next === "/onboarding/model" ||
     // The agent-import email opens the import.

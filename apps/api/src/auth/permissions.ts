@@ -1,0 +1,314 @@
+import { ORPCError } from "@orpc/server";
+import type { AccessProfile, Actor, Permission, RpcPath } from "@rakazo/contracts";
+import { AccessProfileSchema, permits } from "@rakazo/contracts";
+import { readJsonColumn, runAsSystem } from "@rakazo/db";
+import type { RouterDeps } from "../router.js";
+import { isAdmin } from "./admins.js";
+
+export type AccessDeps = Pick<RouterDeps, "prisma" | "env">;
+export const standardProfile: AccessProfile = { role: "standard", tiers: {}, managedSpaceIds: [] };
+
+export function permissionsEnabled({ env }: AccessDeps) {
+  return Boolean(env?.supportAdmin || env?.adminEmails?.length);
+}
+
+export async function isPermissionsOwner(
+  deps: AccessDeps,
+  user: { userId: string; email: string },
+) {
+  if (deps.env.supportAdmin && deps.env.supportAdmin.email !== user.email.toLowerCase()) {
+    return false;
+  }
+  return isAdmin(deps, user.userId);
+}
+
+export function profileFromRow(id: string, value: unknown): AccessProfile {
+  if (value == null) return standardProfile;
+  return readJsonColumn(
+    AccessProfileSchema,
+    value,
+    {
+      table: "user",
+      column: "xoomhqAccessProfile",
+      id,
+    },
+    "reject",
+  );
+}
+
+export async function actorPermissions(deps: AccessDeps, actor: Actor) {
+  if (await isPermissionsOwner(deps, actor)) return { owner: true, profile: standardProfile };
+  const row = await deps.prisma.user.findUnique({
+    where: { id: actor.userId },
+    select: { xoomhqAccessProfile: true },
+  });
+  if (!row) throw new ORPCError("UNAUTHORIZED");
+  return { owner: false, profile: profileFromRow(actor.userId, row.xoomhqAccessProfile) };
+}
+
+export async function requirePermissionsOwner(deps: AccessDeps, actor: Actor) {
+  if (!(await isPermissionsOwner(deps, actor))) throw new ORPCError("FORBIDDEN");
+}
+
+export async function assertPermissions(
+  deps: AccessDeps,
+  actor: Actor,
+  permissions: readonly Permission[],
+) {
+  if (!permissions.length || !permissionsEnabled(deps)) return;
+  await runAsSystem("read the signed-in user's deployment permission profile", async () => {
+    const { owner, profile } = await actorPermissions(deps, actor);
+    if (!owner && permissions.some((permission) => !permits(profile, actor.spaceId, permission))) {
+      throw new ORPCError("FORBIDDEN", { message: "You do not have permission for this change." });
+    }
+  });
+}
+
+const protectedProcedures = {
+  organization: ["organizations/create", "organizations/rename", "organizations/remove"],
+  roles: [
+    "organizations/members/setRole",
+    "organizations/members/remove",
+    "organizations/invitations/create",
+    "organizations/invitations/cancel",
+  ],
+  spaceCreate: ["spaces/create"],
+  spaceMembers: ["spaces/members/add", "spaces/members/remove", "spaces/invites/cancel"],
+  spaceDelete: ["spaces/remove"],
+  spaceSettings: ["spaces/rename", "spaceSettings/setOverride"],
+  botCreate: [
+    "bots/create",
+    "bots/createFromTemplate",
+    "bots/duplicate",
+    "bots/importCreate",
+    "bots/importMany",
+  ],
+  botProfile: ["bots/restoreInstructions", "botAvatars/createDesigner"],
+  botRoster: [
+    "bots/reorder",
+    "botSections/create",
+    "botSections/reorder",
+    "botSections/update",
+    "botSections/remove",
+  ],
+  botArchive: ["bots/archive", "bots/restore", "groups/archive", "groups/restore"],
+  clearShared: ["threads/clear"],
+  botDelete: ["bots/remove", "groups/remove"],
+  groups: ["groups/create", "groups/duplicate"],
+  botModels: ["models/setRole", "models/setDefault", "models/setBackups", "models/setMedia"],
+  modelConnections: [
+    "models/connect",
+    "models/beginOAuth",
+    "models/completeOAuth",
+    "models/finishOAuth",
+    "models/submitOAuthCode",
+    "models/disconnect",
+    "models/rename",
+    "models/probeOpenAiCompatible",
+    "models/probeCatalog",
+    "models/saveModelSettings",
+  ],
+  modelPolicy: ["models/deployment/update"],
+  approvedApps: [
+    "connections/begin",
+    "connections/complete",
+    "connections/rename",
+    "connections/revoke",
+    "integrationSetup/save",
+  ],
+  customApps: [
+    "mcp/servers/create",
+    "mcp/servers/createForBots",
+    "mcp/servers/createForOrganization",
+    "mcp/servers/update",
+    "mcp/servers/connect",
+    "mcp/servers/save",
+    "mcp/servers/test",
+    "mcp/servers/remove",
+    "mcp/oauth/begin",
+    "mcp/oauth/complete",
+    "mcp/oauth/disconnect",
+    "capabilities/install",
+    "capabilities/remove",
+    "capabilities/pluginParts",
+    "pageApps/install",
+    "pageApps/remove",
+  ],
+  appGrants: ["mcp/assignments/replace", "mcp/assignments/all", "mcp/assignments/approve"],
+  skills: [
+    "skills/start",
+    "skills/testRun",
+    "skills/appendEvent",
+    "skills/updateDraft",
+    "skills/save",
+    "skills/remove",
+    "agentSkills/create",
+    "agentSkills/update",
+    "agentSkills/remove",
+  ],
+  publishPlugins: ["marketplace/review"],
+  vault: [
+    "vault/put",
+    "vault/remove",
+    "vault/import",
+    "vault/bots",
+    "botSecrets/put",
+    "botSecrets/remove",
+    "agentSecrets/put",
+    "agentSecrets/remove",
+  ],
+  revealSecrets: ["vault/reveal", "bots/revealWebhookSecret"],
+  memory: ["memory/update", "memory/remove", "memory/setDefaultScope"],
+  memoryProvider: ["memory/connectProvider", "memory/updateProvider", "memory/disconnectProvider"],
+  voice: ["voice/setVoice", "voice/setSpeechModel"],
+  voiceProvider: ["voice/connect", "voice/disconnect"],
+  messaging: [
+    "messaging/link/start",
+    "messaging/identities/setBot",
+    "messaging/installations/start",
+    "messaging/installations/complete",
+    "messaging/installations/remove",
+  ],
+  externalAccess: [
+    "spaces/invites/create",
+    "externalConversations/answer",
+    "externalConversations/updatePolicy",
+    "messaging/channels/respond",
+    "messaging/connections/respond",
+    "connections/beginForOrganization",
+    "connections/reconnectOrganization",
+    "bots/claimEmailAddress",
+    "bots/ensureWebhookSecret",
+    "bots/rotateWebhookSecret",
+  ],
+  computers: [
+    "cloudComputers/size/set",
+    "bots/setComputer",
+    "computer/boot",
+    "computer/stop",
+    "computer/recover",
+    "computer/reset",
+    "computer/restoreHomeVersion",
+    "computer/uploadFile",
+  ],
+  deviceAccess: [
+    "computer/takeover",
+    "computer/input",
+    "computer/commands",
+    "computer/terminalUrl",
+    "devices/grant",
+    "devices/claim",
+  ],
+  computerProvider: [
+    "computerProvider/update",
+    "computerProvider/account/update",
+    "computerProvider/account/signIn/begin",
+    "computerProvider/account/signIn/complete",
+  ],
+  approvalRules: ["approvalRules/set", "approvalRules/remove", "autoReview/set"],
+  approvalBypass: [],
+  routineEdit: [
+    "routines/create",
+    "routines/update",
+    "routines/remove",
+    "routines/testRun",
+    "threads/sendWithRoutines",
+  ],
+  routineTriggers: ["routines/mcpEventServers", "routines/mcpEventTypes"],
+  keys: ["apiKeys/create", "mcpConsent"],
+  accountData: ["export/accountToken"],
+  botExport: ["export/bot", "memory/exportMarkdown"],
+  publicSharing: [
+    "pages/setVisibility",
+    "pageReviews/grant",
+    "pageReviews/revoke",
+    "pageReviews/publish",
+  ],
+  spending: [
+    "spendingLimit/set",
+    "paymentWallet/connect",
+    "paymentWallet/disconnect",
+    "billing/changeTier",
+    "billing/checkout",
+    "billing/portal",
+    "billing/purchaseCredits",
+    "billing/setMonthlyCredits",
+    "billing/selectFunding",
+    "billing/switchToYearly",
+    "billing/renewTrial",
+    "billing/endTrial",
+    "billing/redeemCreditCode",
+  ],
+  usage: ["usage/breakdown", "usage/list", "usage/summary", "billing/computerUsage"],
+  adminSettings: [
+    "deployment/update",
+    "updater/apply",
+    "updater/check",
+    "accessGrants/create",
+    "accessGrants/list",
+    "accessGrants/revoke",
+  ],
+} as const satisfies Record<Permission, readonly RpcPath[]>;
+
+const protectedPaths = new Map<string, Permission>(
+  Object.entries(protectedProcedures).flatMap(([permission, paths]) =>
+    paths.map((path) => [path, permission as Permission]),
+  ),
+);
+
+export function procedurePermissions(path: string, input: unknown): Permission[] {
+  const permission = protectedPaths.get(path);
+  const result = permission ? [permission] : [];
+  const data = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  if (
+    (path === "approvalRules/set" && data.effect === "always_allow") ||
+    (path === "autoReview/set" &&
+      (data.skipApprovals === true ||
+        data.enabled === true ||
+        data.mode === "never" ||
+        data.mode === "auto")) ||
+    (path === "threads/answer" && (data.answer === "always" || data.answer === "always_allow"))
+  )
+    result.push("approvalBypass");
+  if (path === "bots/update" || path === "groups/update") {
+    const edits = new Set<Permission>();
+    for (const [field, value] of Object.entries(data)) {
+      if (
+        value === undefined ||
+        ["botId", "groupId", "expectedSettings", "expectedInstructions"].includes(field)
+      )
+        continue;
+      if (field === "pinned" || field === "sectionId") edits.add("botRoster");
+      else if (
+        ["crossSpaceCommunication", "fleetManagement", "disabledBuiltinTools"].includes(field)
+      )
+        edits.add("externalAccess");
+      else if (["modelProvider", "modelId", "modelCredentialId", "thinkingLevel"].includes(field))
+        edits.add("botModels");
+      else if (field === "memoryScope") edits.add("memory");
+      else if (["voiceId", "autoSpeak"].includes(field)) edits.add("voice");
+      else edits.add(path === "bots/update" ? "botProfile" : "groups");
+    }
+    result.push(...edits);
+  }
+  if (
+    (path === "routines/create" || path === "routines/update") &&
+    (data.webhookEnabled === true ||
+      data.githubEnabled === true ||
+      data.emailSenders ||
+      data.messageProvider ||
+      data.watch ||
+      data.useComputer === true)
+  )
+    result.push("routineTriggers");
+  if (path.startsWith("organizations/vault/") && !path.endsWith("/list"))
+    result.push("revealSecrets");
+  if (path.startsWith("models/organizationConnections/") && !path.endsWith("/list"))
+    result.push("modelPolicy");
+  if (
+    path.startsWith("credentialProviders/") &&
+    !["credentialProviders/logins", "credentialProviders/status"].includes(path)
+  )
+    result.push("vault");
+  return result;
+}

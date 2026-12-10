@@ -1,0 +1,128 @@
+import { createRouterClient } from "@orpc/server";
+import type { AccessProfile } from "@rakazo/contracts";
+import { describe, expect, it, vi } from "vitest";
+import type { RouterDeps } from "../router.js";
+import { createRouter } from "../router.js";
+
+const staff = {
+  userId: "staff",
+  email: "staff@example.test",
+  spaceId: "space-1",
+  isDeploymentOwner: true,
+};
+const support = { ...staff, userId: "support", email: "support@example.test" };
+const standard: AccessProfile = { role: "standard", managedSpaceIds: [], tiers: {} };
+
+function fixture(profile: AccessProfile | null = null) {
+  const findUnique = vi.fn(async ({ where }: { where: { id: string } }) => ({
+    email: where.id === support.userId ? support.email : staff.email,
+    emailVerified: true,
+    xoomhqAccessProfile: profile,
+  }));
+  const updateMany = vi.fn(async () => ({ count: 1 }));
+  const verify = vi.fn(async (userId: string) => userId === support.userId);
+  const router = createRouter({
+    env: { supportAdmin: { email: support.email, verify }, adminEmails: [staff.email] },
+    prisma: {
+      space: { findUnique: async () => null },
+      user: {
+        findUnique,
+        findFirst: findUnique,
+        findMany: async () => [],
+        updateMany,
+      },
+      spaceMember: {
+        findMany: async () => [
+          { space: { id: staff.spaceId, name: "Operations", organization: { name: "Example" } } },
+        ],
+      },
+      userModelCredential: { updateMany },
+    },
+    events: {},
+  } as unknown as RouterDeps);
+  return {
+    lead: createRouterClient(router, { context: { actor: staff, sessionId: "staff-session" } }),
+    owner: createRouterClient(router, {
+      context: { actor: support, sessionId: "support-session" },
+    }),
+    outside: createRouterClient(router, {
+      context: { actor: { ...staff, spaceId: "space-2" }, sessionId: "staff-session" },
+    }),
+    updateMany,
+    verify,
+  };
+}
+
+describe("deployment user permissions", () => {
+  it("defaults an existing or newly signed-in staff account without a profile to Standard", async () => {
+    const { lead } = fixture();
+    await expect(lead.permissions.current()).resolves.toEqual({
+      enabled: true,
+      owner: false,
+      allowed: [],
+    });
+    await expect(lead.models.rename({ credentialId: "test", label: "Work" })).rejects.toMatchObject(
+      { code: "FORBIDDEN" },
+    );
+  });
+
+  it("enforces managed Space grants and a per-row reduction from Super User", async () => {
+    const { lead, outside } = fixture({
+      role: "super",
+      managedSpaceIds: [staff.spaceId],
+      tiers: { botProfile: "standard" },
+    });
+    await expect(lead.permissions.current()).resolves.toMatchObject({
+      allowed: expect.arrayContaining(["botRoster"]),
+    });
+    const rosterInput = { botId: "bot-1", pinned: true };
+    await expect(outside.bots.update(rosterInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      lead.bots.update({ ...rosterInput, instructions: "New instructions" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("honors a row-level Admin override without granting permission to edit users", async () => {
+    const { lead, updateMany } = fixture({ ...standard, tiers: { modelConnections: "admin" } });
+    await lead.models.rename({ credentialId: "test", label: "Work" });
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    await expect(lead.permissions.users({ query: "" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("checks the support identity and never grants Owner through an override", async () => {
+    const { owner, verify, updateMany } = fixture();
+    await expect(owner.permissions.users({ query: "" })).resolves.toEqual([]);
+    expect(verify).toHaveBeenCalledWith(support.userId);
+    await expect(
+      owner.permissions.save({
+        userId: staff.userId,
+        revision: null,
+        profile: { ...standard, tiers: { roles: "admin" } },
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      owner.permissions.save({
+        userId: support.userId,
+        revision: null,
+        profile: standard,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("saves a valid profile only at the revision the Owner edited", async () => {
+    const { owner, updateMany } = fixture();
+    const profile: AccessProfile = { ...standard, role: "super", managedSpaceIds: [staff.spaceId] };
+    const result = await owner.permissions.save({ userId: staff.userId, revision: null, profile });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: staff.userId, deactivatedAt: null, xoomhqAccessUpdatedAt: null },
+      data: { xoomhqAccessProfile: profile, xoomhqAccessUpdatedAt: new Date(result.revision) },
+    });
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      owner.permissions.save({ userId: staff.userId, revision: null, profile }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});

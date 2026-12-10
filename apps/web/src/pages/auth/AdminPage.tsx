@@ -19,6 +19,10 @@ export function AdminPage() {
     ...queries.releaseFreshness.queryOptions(),
     enabled: me.data?.isAdmin === true,
   });
+  const permissions = useQuery({
+    ...queries.permissions.current.queryOptions(),
+    enabled: me.data?.isAdmin === true,
+  });
   if (me.isPending) return <PageLoading />;
   if (me.data && !me.data.isAdmin) return <Navigate to="/app" replace />;
 
@@ -70,6 +74,15 @@ export function AdminPage() {
                     className="text-muted-foreground rtl:rotate-180"
                   />
                 </Link>
+                {permissions.data?.owner ? (
+                  <Link to="/admin/permissions" className={linkClass}>
+                    <Trans>User permissions</Trans>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="text-muted-foreground rtl:rotate-180"
+                    />
+                  </Link>
+                ) : null}
                 <Link to="/admin/defaults" className={linkClass}>
                   <Trans>Server defaults</Trans>
                   <ChevronRight

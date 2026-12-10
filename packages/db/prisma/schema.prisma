@@ -53,6 +53,8 @@ model User {
   name                        String
   email                       String
   emailVerified               Boolean                      @default(false)
+  xoomhqAccessProfile         Json?
+  xoomhqAccessUpdatedAt       DateTime?
   signupSurface                String?
   signupUtmSource              String?
   signupUtmMedium              String?

@@ -6,6 +6,7 @@ import { IconTooltip } from "../../../components/IconTooltip";
 import { WebWordmark } from "../../../components/WebWordmark";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge, windowChromeKind } from "../../../lib/platform/desktop";
+import { usePermissionAccess } from "../../../lib/query/permission-access";
 import { useAppRail } from "../app-rail";
 import { BotCreatePicker } from "../bots/bot-picker";
 import type { Panel } from "../right-panel-state";
@@ -51,6 +52,7 @@ export function SidebarHeader({
   setCreateBotOpen: (open: boolean) => void;
 }) {
   const { t } = useLingui();
+  const can = usePermissionAccess(createMenuOpen);
   const chromeKind = windowChromeKind(desktopBridge());
   const hasWindowChrome = chromeKind !== "none";
   // The rail holds the window controls from md up; the phone drawer still needs them.
@@ -152,6 +154,7 @@ export function SidebarHeader({
             >
               <BotCreatePicker
                 bots={bots}
+                can={can}
                 onCreateBot={() => {
                   setCreateMenuOpen(false);
                   setMobileSidebarOpen(false);
