@@ -29,6 +29,7 @@ export function SidebarHeader({
   setPanel,
   navigate,
   setNewSpaceOpen,
+  openNewSection,
   openAgentImport,
   setCreateBotOpen,
 }: {
@@ -45,6 +46,7 @@ export function SidebarHeader({
   setPanel: (panel: Panel) => void;
   navigate: (path: string) => void;
   setNewSpaceOpen: (open: boolean) => void;
+  openNewSection?: () => void;
   openAgentImport: () => void;
   setCreateBotOpen: (open: boolean) => void;
 }) {
@@ -170,6 +172,13 @@ export function SidebarHeader({
                   setMobileSidebarOpen(false);
                   setPanel("create-group");
                 }}
+                onCreateSection={
+                  openNewSection &&
+                  (() => {
+                    setCreateMenuOpen(false);
+                    openNewSection();
+                  })
+                }
                 onCreateSpace={() => {
                   setCreateMenuOpen(false);
                   setMobileSidebarOpen(false);

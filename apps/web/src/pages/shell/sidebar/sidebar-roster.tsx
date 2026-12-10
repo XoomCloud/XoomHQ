@@ -18,6 +18,8 @@ import {
   TooltipTrigger,
 } from "@rakazo/ui-web";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   CircleAlert,
   Globe,
@@ -37,10 +39,12 @@ import {
   rosterWorkStatusLabel,
 } from "../../../lib/chat/roster-status";
 import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-density-pref";
+import { useSave } from "../../../lib/query/query";
 import { RenameBotThreadDialog } from "../chat/bot-threads";
 import type { ChatMenuState } from "../chat/chat-context-menu";
 import { ChatMenu } from "../chat/chat-context-menu";
 import { useRedrawAtMidnight } from "../chat/use-redraw-at-midnight";
+import type { ShellDialogsState } from "../shell-dialogs";
 import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
 import type { sidebarGroupsForSpaces } from "./space-sidebar";
 import type { useOpenBotThreads } from "./use-open-bot-threads";
@@ -57,8 +61,7 @@ export function SidebarRoster({
   applyRosterDrop,
   openSpaceChat,
   openSpaceSettings,
-  setRenameSectionTarget,
-  setDeleteSectionTarget,
+  dialogs: { setRenameSectionTarget, setDeleteSectionTarget },
   toggleSidebarSection,
   inGroup,
   active,
@@ -70,6 +73,7 @@ export function SidebarRoster({
   setDraggedBotId,
   chatMenu,
   reorderRosterBot,
+  refreshBots,
   activeSnapshot,
   threads,
   mini = false,
@@ -87,8 +91,7 @@ export function SidebarRoster({
   applyRosterDrop: (target: RosterDropTarget, sameList: boolean, botIds: string[]) => void;
   openSpaceChat: (spaceId: string, path: string) => void;
   openSpaceSettings: (spaceId: string) => void;
-  setRenameSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
-  setDeleteSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
+  dialogs: Pick<ShellDialogsState, "setRenameSectionTarget" | "setDeleteSectionTarget">;
   toggleSidebarSection: (key: string) => void;
   inGroup: boolean;
   active: Pick<Bot, "id"> | undefined;
@@ -100,6 +103,7 @@ export function SidebarRoster({
   setDraggedBotId: (id: string | null) => void;
   chatMenu: ChatMenuState;
   reorderRosterBot: (sourceId: string, targetId: string, groupBotIds: string[]) => void;
+  refreshBots: () => Promise<void>;
   activeSnapshot: ThreadSnapshot | null;
   threads: ReturnType<typeof useOpenBotThreads>;
   mini?: boolean;
@@ -109,6 +113,27 @@ export function SidebarRoster({
   const [renaming, setRenaming] = useState<{ botId: string; id: string; title: string } | null>(
     null,
   );
+  const [draggedSection, setDraggedSection] = useState<{ id: string; spaceId: string } | null>(
+    null,
+  );
+  const sectionOrder = useSave({
+    save: async (
+      {
+        spaceId,
+        ...input
+      }: {
+        spaceId: string;
+        sectionId: string;
+        targetSectionId: string;
+        placement: "before" | "after";
+      },
+      client,
+    ) => {
+      await client.botSections.reorder(input, { context: { spaceId } });
+      await refreshBots();
+    },
+    failed: t`Could not reorder sections`,
+  });
   return (
     <>
       {sidebarGroups.map((group, groupIndex) => {
@@ -128,12 +153,30 @@ export function SidebarRoster({
             ? { kind: "section", sectionId: group.sectionId }
             : null;
         const headerDropKey = `header:${group.key}`;
-        const section = group.sectionId
-          ? (group.spaceId === bootstrapMe?.spaceId
-              ? botSections
-              : (spaces.find((space) => space.id === group.spaceId)?.botSections ?? [])
-            ).find((item) => item.id === group.sectionId)
-          : undefined;
+        const sections =
+          group.spaceId === bootstrapMe?.spaceId
+            ? botSections
+            : (spaces.find((space) => space.id === group.spaceId)?.botSections ?? []);
+        const sectionIndex = sections.findIndex((item) => item.id === group.sectionId);
+        const section = sections[sectionIndex];
+        const canReorderSection = Boolean(section) && sections.length > 1 && !sectionOrder.pending;
+        const previousSection = sections[sectionIndex - 1];
+        const nextSection = sections[sectionIndex + 1];
+        const dropSection =
+          canReorderSection &&
+          draggedSection?.spaceId === group.spaceId &&
+          draggedSection.id !== section?.id
+            ? draggedSection
+            : null;
+        function moveSection(target: BotSection | undefined, placement: "before" | "after") {
+          if (!section || !target) return;
+          sectionOrder.run({
+            spaceId: group.spaceId,
+            sectionId: section.id,
+            targetSectionId: target.id,
+            placement,
+          });
+        }
         return (
           <Collapsible
             key={group.key}
@@ -151,7 +194,11 @@ export function SidebarRoster({
                 data-roster-drop={rosterDropKey === headerDropKey ? "true" : undefined}
                 className={`group/header mt-2 grid rounded-lg ${rosterDropKey === headerDropKey ? "bg-sidebar-accent" : ""}`}
                 onDragOver={(event) => {
-                  if (!headerDropTarget || !rosterDropAction(headerDropTarget, false)) return;
+                  if (
+                    !dropSection &&
+                    (!headerDropTarget || !rosterDropAction(headerDropTarget, false))
+                  )
+                    return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   if (rosterDropKey !== headerDropKey) setRosterDropKey(headerDropKey);
@@ -160,9 +207,23 @@ export function SidebarRoster({
                   if (rosterDropKey === headerDropKey) setRosterDropKey(null);
                 }}
                 onDrop={(event) => {
-                  if (!headerDropTarget) return;
-                  event.preventDefault();
-                  applyRosterDrop(headerDropTarget, false, groupBotIds);
+                  if (dropSection && section) {
+                    event.preventDefault();
+                    const sourceIndex = sections.findIndex(({ id }) => id === dropSection.id);
+                    if (sourceIndex !== -1) {
+                      sectionOrder.run({
+                        spaceId: group.spaceId,
+                        sectionId: dropSection.id,
+                        targetSectionId: section.id,
+                        placement: sourceIndex < sectionIndex ? "after" : "before",
+                      });
+                    }
+                    setDraggedSection(null);
+                    setRosterDropKey(null);
+                  } else if (headerDropTarget && !draggedSection) {
+                    event.preventDefault();
+                    applyRosterDrop(headerDropTarget, false, groupBotIds);
+                  }
                 }}
               >
                 <ContextMenu disabled={!section}>
@@ -172,6 +233,29 @@ export function SidebarRoster({
                     onClick={() => {
                       if (group.emptySpaceId) {
                         openSpaceChat(group.emptySpaceId, "/onboarding");
+                      }
+                    }}
+                    draggable={canReorderSection}
+                    aria-keyshortcuts={canReorderSection ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+                    onDragStart={(event) => {
+                      if (!section || !canReorderSection) return;
+                      setDraggedSection({ id: section.id, spaceId: group.spaceId });
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", section.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedSection(null);
+                      setRosterDropKey(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (!canReorderSection || !event.altKey) return;
+                      if (event.key === "ArrowUp" && previousSection) {
+                        event.preventDefault();
+                        moveSection(previousSection, "before");
+                      }
+                      if (event.key === "ArrowDown" && nextSection) {
+                        event.preventDefault();
+                        moveSection(nextSection, "after");
                       }
                     }}
                     onContextMenu={section ? (event) => event.currentTarget.focus() : undefined}
@@ -230,6 +314,24 @@ export function SidebarRoster({
                       aria-label={t`Actions for ${section.name}`}
                       className="w-[220px]"
                     >
+                      {sections.length > 1 ? (
+                        <>
+                          <ContextMenuItem
+                            disabled={!canReorderSection || !previousSection}
+                            onClick={() => moveSection(previousSection, "before")}
+                          >
+                            <ArrowUp />
+                            {t`Move up`}
+                          </ContextMenuItem>
+                          <ContextMenuItem
+                            disabled={!canReorderSection || !nextSection}
+                            onClick={() => moveSection(nextSection, "after")}
+                          >
+                            <ArrowDown />
+                            {t`Move down`}
+                          </ContextMenuItem>
+                        </>
+                      ) : null}
                       <ContextMenuItem
                         onClick={() => setRenameSectionTarget({ section, spaceId: group.spaceId })}
                       >
@@ -330,7 +432,7 @@ export function SidebarRoster({
                 const chatTrigger = (
                   <ContextMenuTrigger
                     render={<button type="button" />}
-                    draggable={item.kind === "bot"}
+                    draggable={item.kind === "bot" && rowDropTarget !== null}
                     data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
                     data-roster-unread={item.chat.unread ? "true" : undefined}
                     data-roster-error={rowError && (compact || mini || tiles) ? "true" : undefined}

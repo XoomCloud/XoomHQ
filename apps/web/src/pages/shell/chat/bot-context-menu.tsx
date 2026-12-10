@@ -12,6 +12,8 @@ import {
 } from "@rakazo/ui-web";
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   Bell,
   BellDot,
   Check,
@@ -35,6 +37,7 @@ export function BotContextMenu({
   onTogglePinned,
   sections,
   onMoveToSection,
+  ordering,
   onCreateSection,
   onRenameSection,
   onToggleUnread,
@@ -51,6 +54,7 @@ export function BotContextMenu({
   onTogglePinned: () => void;
   sections: BotSection[];
   onMoveToSection: (sectionId: string | null) => void;
+  ordering?: { up?: () => void; down?: () => void };
   onCreateSection: () => void;
   onRenameSection?: (sectionId: string) => void;
   onToggleUnread: () => void;
@@ -117,6 +121,18 @@ export function BotContextMenu({
         {bot.unread ? <BellDot /> : <Bell />}
         {bot.unread ? t`Mark as Read` : t`Mark as Unread`}
       </ContextMenuItem>
+      {ordering ? (
+        <>
+          <ContextMenuItem disabled={!ordering.up} onClick={ordering.up}>
+            <ArrowUp />
+            {t`Move up`}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!ordering.down} onClick={ordering.down}>
+            <ArrowDown />
+            {t`Move down`}
+          </ContextMenuItem>
+        </>
+      ) : null}
       {snoozed ? (
         <ContextMenuItem onClick={() => onSnooze(null)}>
           <Clock />

@@ -30,21 +30,48 @@ export type ChatMenuState = {
 export function useChatMenu({
   bots,
   groups,
+  reorderBot,
   ...menuProps
-}: { bots: Bot[]; groups: Group[] } & Omit<
+}: {
+  bots: Bot[];
+  groups: Group[];
+  reorderBot: (sourceId: string, targetId: string, groupBotIds: string[]) => void;
+} & Omit<
   ComponentProps<typeof ChatContextMenu>,
-  "bot" | "group" | "onClose"
+  "bot" | "group" | "onClose" | "ordering"
 >): ChatMenuState {
   const [menu, setMenu] = useState<ChatMenuTarget | null>(null);
   const close = useCallback(() => setMenu(null), []);
   const bot = menu?.kind === "bot" ? bots.find((item) => item.id === menu.id) : undefined;
   const group = menu?.kind === "group" ? groups.find((item) => item.id === menu.id) : undefined;
+  function orderingFor(bot: Bot) {
+    const now = Date.now();
+    const ids = bots
+      .filter(
+        (item) =>
+          item.pinned === bot.pinned &&
+          (item.pinned || item.sectionId === bot.sectionId) &&
+          !chatSnoozed(item, now),
+      )
+      .map(({ id }) => id);
+    const index = ids.indexOf(bot.id);
+    if (index < 0 || ids.length < 2) return undefined;
+    const move = (targetId: string | undefined) =>
+      targetId ? () => reorderBot(bot.id, targetId, ids) : undefined;
+    return { up: move(ids[index - 1]), down: move(ids[index + 1]) };
+  }
   return {
     menu,
     setMenu,
     content:
       bot || group ? (
-        <ChatContextMenu {...menuProps} bot={bot} group={group} onClose={close} />
+        <ChatContextMenu
+          {...menuProps}
+          bot={bot}
+          group={group}
+          onClose={close}
+          ordering={bot ? orderingFor(bot) : undefined}
+        />
       ) : null,
     // Search can list a chat the roster doesn't hold; it has no menu to show.
     has: (target) =>
@@ -106,6 +133,7 @@ export function ChatContextMenu({
   snooze,
   dialogs,
   openChatSettings,
+  ordering,
   navigate,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
@@ -118,6 +146,7 @@ export function ChatContextMenu({
   read: Pick<ChatRead, "markBotRead" | "markBotUnread" | "toggleGroupUnread">;
   snooze: SnoozeChat;
   dialogs: ShellDialogsState;
+  ordering?: { up?: () => void; down?: () => void };
   openChatSettings: (kind: "bot" | "group", id: string) => void;
   navigate: (path: string) => void;
 }) {
@@ -131,6 +160,7 @@ export function ChatContextMenu({
       bot={chat}
       onClose={onClose}
       sections={sections}
+      ordering={ordering}
       onTogglePinned={() => {
         onClose();
         const request = bot

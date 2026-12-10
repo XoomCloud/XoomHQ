@@ -10,6 +10,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Field,
+  FieldGroup,
+  FieldLabel,
   Input,
   RadioGroup,
   RadioGroupItem,
@@ -189,17 +192,19 @@ export function NewBotSectionDialog({
   onCancel,
   onConfirm,
 }: {
-  bot: Pick<Bot, "name">;
+  bot?: Pick<Bot, "name">;
   onCancel: () => void;
   onConfirm: (name: string, client: RpcClient) => Promise<void>;
 }) {
   const { t } = useLingui();
   const nameId = useId();
   const [name, setName] = useState("");
-  // The parent closes this dialog once the section exists, so a success keeps it held.
-  const save = useSave({ save: onConfirm, closesScreen: true });
+  const save = useSave({
+    save: onConfirm,
+    closesScreen: true,
+    failed: t`Could not create section`,
+  });
   const saving = save.pending;
-  const error = save.error && errorText(save.error, t`Could not create section`);
 
   return (
     <Dialog open onOpenChange={closeUnlessBusy(saving, onCancel)}>
@@ -217,25 +222,25 @@ export function NewBotSectionDialog({
             <DialogTitle>
               <Trans>New section</Trans>
             </DialogTitle>
-            <DialogDescription>
-              <Trans>Create a section and move {bot.name} into it.</Trans>
-            </DialogDescription>
+            {bot ? (
+              <DialogDescription>
+                <Trans>Create a section and move {bot.name} into it.</Trans>
+              </DialogDescription>
+            ) : null}
           </DialogHeader>
-          <label htmlFor={nameId} className="block text-body text-foreground/75">
-            <Trans>Name</Trans>
-            <Input
-              id={nameId}
-              maxLength={60}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="mt-2"
-            />
-          </label>
-          {error ? (
-            <p role="alert" className="text-body text-destructive">
-              {error}
-            </p>
-          ) : null}
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={nameId}>
+                <Trans>Name</Trans>
+              </FieldLabel>
+              <Input
+                id={nameId}
+                maxLength={60}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+          </FieldGroup>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
               <Trans>Cancel</Trans>

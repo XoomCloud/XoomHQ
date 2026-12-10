@@ -9,7 +9,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@rakazo/ui-web";
-import { Import, Info, Lock, Plus, Users } from "lucide-react";
+import { FolderPlus, Import, Info, Lock, Plus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { IconTooltip } from "../../../components/IconTooltip";
 
@@ -20,6 +20,7 @@ export function BotCreatePicker({
   onOpenBot,
   onCreateGroup,
   onCreateSpace,
+  onCreateSection,
 }: {
   bots: Bot[];
   onCreateBot: () => void;
@@ -28,6 +29,7 @@ export function BotCreatePicker({
   onOpenBot: (botId: string) => void;
   onCreateGroup: () => void;
   onCreateSpace: () => void;
+  onCreateSection?: () => void;
 }) {
   const { t } = useLingui();
   const [query, setQuery] = useState("");
@@ -38,12 +40,16 @@ export function BotCreatePicker({
   }, [bots, needle]);
   const createLabel = t`New bot`;
   const importLabel = t`Import an agent`;
+  const sectionLabel = t`New section`;
   const terms = needle.split(/\s+/);
   const showCreate =
     !needle ||
     [createLabel.toLowerCase(), "new bot"].some((label) =>
       terms.every((part) => label.includes(part)),
     );
+  const showSection = [sectionLabel.toLowerCase(), "new section"].some((label) =>
+    terms.every((part) => label.includes(part)),
+  );
   const showImport =
     !needle ||
     [importLabel.toLowerCase(), "import an agent"].some((label) =>
@@ -110,6 +116,19 @@ export function BotCreatePicker({
               </span>
               <Trans>New group chat</Trans>
             </CommandItem>
+            {onCreateSection && showSection ? (
+              <CommandItem
+                value="create-section"
+                data-testid="create-new-section"
+                onSelect={onCreateSection}
+                className="gap-2"
+              >
+                <span className="flex size-[22px] shrink-0 items-center justify-center">
+                  <FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                {sectionLabel}
+              </CommandItem>
+            ) : null}
             <CommandItem
               value="create-space"
               data-testid="create-new-space"

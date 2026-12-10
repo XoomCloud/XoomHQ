@@ -22,6 +22,7 @@ import {
 import type { Panel } from "./right-panel-state";
 
 type ChatTarget = { kind: "bot"; chat: Bot } | { kind: "group"; chat: Group };
+type NewSectionTarget = ChatTarget | { kind: "empty"; spaceId: string };
 type SectionTarget = { section: BotSection; spaceId: string };
 
 /** Which of the shell's dialogs and menus are open, and on what. */
@@ -29,7 +30,7 @@ export function useShellDialogs() {
   const [deleteTarget, setDeleteTarget] = useState<Bot | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<Group | null>(null);
   const [clearTarget, setClearTarget] = useState<ChatTarget | null>(null);
-  const [newSectionTarget, setNewSectionTarget] = useState<ChatTarget | null>(null);
+  const [newSectionTarget, setNewSectionTarget] = useState<NewSectionTarget | null>(null);
   const [renameSectionTarget, setRenameSectionTarget] = useState<SectionTarget | null>(null);
   const [deleteSectionTarget, setDeleteSectionTarget] = useState<SectionTarget | null>(null);
   const [newSpaceOpen, setNewSpaceOpen] = useState(false);
@@ -158,13 +159,21 @@ export function ShellDialogs({
 
       {newSectionTarget ? (
         <NewBotSectionDialog
-          bot={newSectionTarget.chat}
+          bot={newSectionTarget.kind === "empty" ? undefined : newSectionTarget.chat}
           onCancel={() => setNewSectionTarget(null)}
           onConfirm={async (name, client) => {
+            const target = newSectionTarget;
             await client.botSections.create(
-              newSectionTarget.kind === "bot"
-                ? { botId: newSectionTarget.chat.id, name }
-                : { groupId: newSectionTarget.chat.id, name },
+              target.kind === "empty"
+                ? { name }
+                : target.kind === "bot"
+                  ? { botId: target.chat.id, name }
+                  : { groupId: target.chat.id, name },
+              {
+                context: {
+                  spaceId: target.kind === "empty" ? target.spaceId : target.chat.spaceId,
+                },
+              },
             );
             setNewSectionTarget(null);
             await refreshBots();
