@@ -37,7 +37,13 @@ test("an Owner edits a user's role, managed Space and individual permission", as
     return route.fulfill({ json: { json: { revision } } });
   });
 
-  await page.goto("/admin/permissions");
+  await page.goto("/app");
+  await page.getByTestId("user-menu-trigger").click();
+  const shortcut = page.getByRole("button", { name: "User permissions", exact: true });
+  await expect(shortcut).toBeVisible();
+  await captureScreenshot(page, testInfo, "user-permissions-account-menu");
+  await shortcut.click();
+  await expect(page).toHaveURL(/\/admin\/permissions$/);
   await page.getByLabel("Find a user").fill("Lead");
   await page.getByRole("combobox", { name: "User", exact: true }).click();
   await page.getByRole("option", { name: "Example Lead (lead@example.test)" }).click();

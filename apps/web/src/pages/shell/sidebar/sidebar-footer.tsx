@@ -15,6 +15,7 @@ import {
   Plus,
   ScrollText,
   Settings,
+  ShieldCheck,
   SquareKanban,
   UserPlus,
   UserRound,
@@ -41,6 +42,7 @@ type Props = {
   onArtifacts: () => void;
   onSharedPages?: () => void;
   onSettings: () => void;
+  onUserPermissions?: () => void;
   /** How much of the member's allowance is used; the Usage row shows only with one. */
   usage?: string | null;
   onUsage?: () => void;
@@ -76,6 +78,7 @@ export function SidebarFooter({
   onArtifacts,
   onSharedPages,
   onSettings,
+  onUserPermissions,
   usage,
   onUsage,
   onInvite,
@@ -194,6 +197,17 @@ export function SidebarFooter({
               <Settings className="text-muted-foreground" strokeWidth={1.75} />
               <Trans>Settings</Trans>
             </Button>
+            {onUserPermissions ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full justify-start gap-2.5 font-normal"
+                onClick={onUserPermissions}
+              >
+                <ShieldCheck className="text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
+                <Trans>User permissions</Trans>
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="lg"
