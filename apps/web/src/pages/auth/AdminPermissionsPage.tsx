@@ -53,7 +53,7 @@ export function AdminPermissionsPage() {
           {access.isError ? (
             <ErrorNotice error={errorDetails(access.error, t`Could not check permissions`)} />
           ) : (
-            <UserPicker />
+            <UserPicker canGrantOwner={access.data?.canGrantOwner ?? false} />
           )}
         </div>
       </main>
@@ -61,7 +61,7 @@ export function AdminPermissionsPage() {
   );
 }
 
-function UserPicker() {
+function UserPicker({ canGrantOwner }: { canGrantOwner: boolean }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const [query, setQuery] = useState("");
@@ -118,12 +118,18 @@ function UserPicker() {
           <Trans>No matching users</Trans>
         </p>
       ) : null}
-      {selected ? <UserPermissions key={selected.value} userId={selected.value} /> : null}
+      {selected ? (
+        <UserPermissions
+          key={selected.value}
+          userId={selected.value}
+          canGrantOwner={canGrantOwner}
+        />
+      ) : null}
     </>
   );
 }
 
-function UserPermissions({ userId }: { userId: string }) {
+function UserPermissions({ userId, canGrantOwner }: { userId: string; canGrantOwner: boolean }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const user = useQuery(queries.permissions.user.queryOptions({ input: { userId } }));
@@ -133,11 +139,25 @@ function UserPermissions({ userId }: { userId: string }) {
   if (user.data.owner) {
     return (
       <p className="text-body text-muted-foreground">
-        <Trans>This user is the deployment Owner. Owner access is managed by the server.</Trans>
+        <Trans>This Owner account is managed by the server.</Trans>
       </p>
     );
   }
-  return <PermissionEditor key={user.data.revision ?? "new"} userId={userId} {...user.data} />;
+  if (user.data.profile.role === "owner" && !canGrantOwner) {
+    return (
+      <p className="text-body text-muted-foreground">
+        <Trans>Only a configured Owner can change this Owner’s role.</Trans>
+      </p>
+    );
+  }
+  return (
+    <PermissionEditor
+      key={user.data.revision ?? "new"}
+      userId={userId}
+      canGrantOwner={canGrantOwner}
+      {...user.data}
+    />
+  );
 }
 
 function PermissionEditor({
@@ -145,11 +165,13 @@ function PermissionEditor({
   profile,
   spaces,
   revision,
+  canGrantOwner,
 }: {
   userId: string;
   profile: AccessProfile;
   spaces: readonly { id: string; name: string; organization: string }[];
   revision: string | null;
+  canGrantOwner: boolean;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
@@ -163,6 +185,8 @@ function PermissionEditor({
   });
   const standard = { value: "standard", label: t`Standard` } as const;
   const superUser = { value: "super", label: t`Super User` } as const;
+  const owner = { value: "owner", label: t`Owner` } as const;
+  const roles = canGrantOwner ? [standard, superUser, owner] : [standard, superUser];
   const tiers = [
     { value: "inherit", label: t`Inherit` },
     { value: "admin", label: t`Admin` },
@@ -195,80 +219,91 @@ function PermissionEditor({
             <OptionSelect
               id="permission-role"
               value={draft.role}
-              options={[standard, superUser]}
+              options={roles}
               onValueChange={(role) => setDraft((current) => ({ ...current, role }))}
               disabled={save.pending}
             />
           }
         />
       </SettingsGroup>
-      <SettingsGroup title={<Trans>Managed Spaces</Trans>}>
-        {spaces.length ? (
-          spaces.map(({ id, name, organization }) => (
-            <SettingsSwitchRow
-              key={id}
-              label={name}
-              description={organization}
-              disabled={save.pending}
-              checked={draft.managedSpaceIds.includes(id)}
-              onCheckedChange={(checked) =>
-                setDraft((current) => ({
-                  ...current,
-                  managedSpaceIds: checked
-                    ? [...current.managedSpaceIds, id]
-                    : current.managedSpaceIds.filter((selected) => selected !== id),
-                }))
-              }
-            />
-          ))
-        ) : (
-          <SettingsRow label={<Trans>This user has no Space memberships.</Trans>} />
-        )}
-      </SettingsGroup>
-      <p className="text-body-sm text-muted-foreground">
-        <Trans>
-          Inherit uses the user’s default role. Permissions marked Managed Spaces apply only in the
-          Spaces selected above.
-        </Trans>
-      </p>
-      {groups.map(({ title, permissions }) => (
-        <SettingsGroup key={title} title={title}>
-          {permissions.map(([permission, label]) => {
-            const policy = permissionPolicy[permission];
-            const id = `permission-${permission}`;
-            return (
-              <SettingsRow
-                key={permission}
-                label={label}
-                labelFor={policy === "owner" ? undefined : id}
-                description={
-                  policy === "space"
-                    ? t`Managed Spaces`
-                    : policy === "admin"
-                      ? t`Requires Admin for this permission`
-                      : undefined
-                }
-                control={
-                  policy === "owner" ? (
-                    <span className="text-body-sm text-muted-foreground">
-                      <Trans>Owner only</Trans>
-                    </span>
-                  ) : (
-                    <OptionSelect
-                      id={id}
-                      className="min-w-32"
-                      value={draft.tiers[permission] ?? "inherit"}
-                      options={tiers}
-                      disabled={save.pending}
-                      onValueChange={(tier) => setTier(permission, tier)}
-                    />
-                  )
-                }
-              />
-            );
-          })}
-        </SettingsGroup>
-      ))}
+      {draft.role === "owner" ? (
+        <p className="text-body-sm text-muted-foreground">
+          <Trans>
+            Owners can manage the deployment and assign Standard or Super User access. They can open
+            Spaces they belong to.
+          </Trans>
+        </p>
+      ) : (
+        <>
+          <SettingsGroup title={<Trans>Managed Spaces</Trans>}>
+            {spaces.length ? (
+              spaces.map(({ id, name, organization }) => (
+                <SettingsSwitchRow
+                  key={id}
+                  label={name}
+                  description={organization}
+                  disabled={save.pending}
+                  checked={draft.managedSpaceIds.includes(id)}
+                  onCheckedChange={(checked) =>
+                    setDraft((current) => ({
+                      ...current,
+                      managedSpaceIds: checked
+                        ? [...current.managedSpaceIds, id]
+                        : current.managedSpaceIds.filter((selected) => selected !== id),
+                    }))
+                  }
+                />
+              ))
+            ) : (
+              <SettingsRow label={<Trans>This user has no Space memberships.</Trans>} />
+            )}
+          </SettingsGroup>
+          <p className="text-body-sm text-muted-foreground">
+            <Trans>
+              Inherit uses the user’s default role. Permissions marked Managed Spaces apply only in
+              the Spaces selected above.
+            </Trans>
+          </p>
+          {groups.map(({ title, permissions }) => (
+            <SettingsGroup key={title} title={title}>
+              {permissions.map(([permission, label]) => {
+                const policy = permissionPolicy[permission];
+                const id = `permission-${permission}`;
+                return (
+                  <SettingsRow
+                    key={permission}
+                    label={label}
+                    labelFor={policy === "owner" ? undefined : id}
+                    description={
+                      policy === "space"
+                        ? t`Managed Spaces`
+                        : policy === "admin"
+                          ? t`Requires Admin for this permission`
+                          : undefined
+                    }
+                    control={
+                      policy === "owner" ? (
+                        <span className="text-body-sm text-muted-foreground">
+                          <Trans>Owner only</Trans>
+                        </span>
+                      ) : (
+                        <OptionSelect
+                          id={id}
+                          className="min-w-32"
+                          value={draft.tiers[permission] ?? "inherit"}
+                          options={tiers}
+                          disabled={save.pending}
+                          onValueChange={(tier) => setTier(permission, tier)}
+                        />
+                      )
+                    }
+                  />
+                );
+              })}
+            </SettingsGroup>
+          ))}
+        </>
+      )}
       <div className="sticky bottom-0 flex justify-end border-t bg-background py-3">
         <Button type="submit" disabled={!changed || save.pending}>
           <Trans>Save permissions</Trans>

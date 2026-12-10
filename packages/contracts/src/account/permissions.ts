@@ -4,7 +4,7 @@ import { Id } from "../ids.js";
 
 export const PermissionTierSchema = z.enum(["standard", "super", "admin"]);
 export type PermissionTier = z.infer<typeof PermissionTierSchema>;
-export const StaffRoleSchema = z.enum(["standard", "super"]);
+export const StaffRoleSchema = z.enum(["standard", "super", "owner"]);
 
 export const PermissionSchema = z.enum([
   "organization",
@@ -63,7 +63,12 @@ export type AccessProfile = z.infer<typeof AccessProfileSchema>;
 export const accessRpc = {
   permissions: {
     current: oc.output(
-      z.object({ enabled: z.boolean(), owner: z.boolean(), allowed: z.array(PermissionSchema) }),
+      z.object({
+        enabled: z.boolean(),
+        owner: z.boolean(),
+        canGrantOwner: z.boolean(),
+        allowed: z.array(PermissionSchema),
+      }),
     ),
     users: oc
       .input(z.object({ query: z.string().trim().max(120) }))
@@ -136,6 +141,7 @@ export const permissionPolicy = {
 } as const satisfies Record<Permission, "space" | "super" | "admin" | "owner">;
 
 export function permits(profile: AccessProfile, spaceId: string, permission: Permission): boolean {
+  if (profile.role === "owner") return false;
   const policy = permissionPolicy[permission];
   const tier = profile.tiers[permission] ?? profile.role;
   if (policy === "owner" || tier === "standard") return false;
