@@ -59,6 +59,7 @@ describe("deployment user permissions", () => {
     await expect(lead.permissions.current()).resolves.toEqual({
       enabled: true,
       owner: false,
+      canGrantOwner: false,
       allowed: [],
     });
     await expect(lead.models.rename({ credentialId: "test", label: "Work" })).rejects.toMatchObject(
@@ -117,6 +118,41 @@ describe("deployment user permissions", () => {
       }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("lets the configured Owner promote a verified staff account", async () => {
+    const { owner } = fixture();
+    await expect(owner.permissions.current()).resolves.toMatchObject({ canGrantOwner: true });
+    await expect(
+      owner.permissions.save({
+        userId: staff.userId,
+        revision: null,
+        profile: { ...standard, role: "owner" },
+      }),
+    ).resolves.toMatchObject({ revision: expect.any(String) });
+  });
+
+  it("lets an assigned Owner manage permissions while reserving Owner assignments", async () => {
+    const { lead } = fixture({ ...standard, role: "owner" });
+    await expect(lead.permissions.current()).resolves.toMatchObject({
+      owner: true,
+      canGrantOwner: false,
+    });
+    await expect(lead.permissions.users({ query: "" })).resolves.toEqual([]);
+    await expect(
+      lead.permissions.save({
+        userId: "other-user",
+        revision: null,
+        profile: { ...standard, role: "owner" },
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      lead.permissions.save({
+        userId: staff.userId,
+        revision: null,
+        profile: standard,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("saves a valid profile only at the revision the Owner edited", async () => {

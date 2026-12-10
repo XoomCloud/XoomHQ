@@ -12,7 +12,9 @@ test("an Owner edits a user's role, managed Space and individual permission", as
   let profile: AccessProfile = { role: "standard", managedSpaceIds: [], tiers: {} };
   let revision: string | null = null;
   await page.route("**/rpc/permissions/current", (route) =>
-    route.fulfill({ json: { json: { enabled: true, owner: true, allowed: [] } } }),
+    route.fulfill({
+      json: { json: { enabled: true, owner: true, canGrantOwner: true, allowed: [] } },
+    }),
   );
   await page.route("**/rpc/permissions/users", (route) =>
     route.fulfill({
@@ -48,6 +50,7 @@ test("an Owner edits a user's role, managed Space and individual permission", as
   await page.getByRole("combobox", { name: "User", exact: true }).click();
   await page.getByRole("option", { name: "Example Lead (lead@example.test)" }).click();
   await page.getByRole("combobox", { name: "Role", exact: true }).click();
+  await expect(page.getByRole("option", { name: "Owner", exact: true })).toBeVisible();
   await page.getByRole("option", { name: "Super User", exact: true }).click();
   await page.getByRole("switch", { name: "Operations" }).click();
   await page.getByRole("combobox", { name: "Organize bots and sections" }).click();

@@ -3,23 +3,13 @@ import type { AccessProfile, Actor, Permission, RpcPath } from "@rakazo/contract
 import { AccessProfileSchema, permits } from "@rakazo/contracts";
 import { readJsonColumn, runAsSystem } from "@rakazo/db";
 import type { RouterDeps } from "../router.js";
-import { isAdmin } from "./admins.js";
+import { deploymentOwnerKind } from "./admins.js";
 
 export type AccessDeps = Pick<RouterDeps, "prisma" | "env">;
 export const standardProfile: AccessProfile = { role: "standard", tiers: {}, managedSpaceIds: [] };
 
 export function permissionsEnabled({ env }: AccessDeps) {
   return Boolean(env?.supportAdmin || env?.adminEmails?.length);
-}
-
-export async function isPermissionsOwner(
-  deps: AccessDeps,
-  user: { userId: string; email: string },
-) {
-  if (deps.env.supportAdmin && deps.env.supportAdmin.email !== user.email.toLowerCase()) {
-    return false;
-  }
-  return isAdmin(deps, user.userId);
 }
 
 export function profileFromRow(id: string, value: unknown): AccessProfile {
@@ -37,17 +27,20 @@ export function profileFromRow(id: string, value: unknown): AccessProfile {
 }
 
 export async function actorPermissions(deps: AccessDeps, actor: Actor) {
-  if (await isPermissionsOwner(deps, actor)) return { owner: true, profile: standardProfile };
+  const ownerKind = await deploymentOwnerKind(deps, actor.userId);
+  if (ownerKind) return { ownerKind, profile: standardProfile };
   const row = await deps.prisma.user.findUnique({
     where: { id: actor.userId },
     select: { xoomhqAccessProfile: true },
   });
   if (!row) throw new ORPCError("UNAUTHORIZED");
-  return { owner: false, profile: profileFromRow(actor.userId, row.xoomhqAccessProfile) };
+  return { ownerKind: null, profile: profileFromRow(actor.userId, row.xoomhqAccessProfile) };
 }
 
 export async function requirePermissionsOwner(deps: AccessDeps, actor: Actor) {
-  if (!(await isPermissionsOwner(deps, actor))) throw new ORPCError("FORBIDDEN");
+  const ownerKind = await deploymentOwnerKind(deps, actor.userId);
+  if (!ownerKind) throw new ORPCError("FORBIDDEN");
+  return ownerKind;
 }
 
 export async function assertPermissions(
@@ -58,8 +51,8 @@ export async function assertPermissions(
 ) {
   if (!permissions.length || !permissionsEnabled(deps)) return;
   await runAsSystem("read the signed-in user's deployment permission profile", async () => {
-    const { owner, profile } = await actorPermissions(deps, actor);
-    if (!owner && permissions.some((permission) => !permits(profile, spaceId, permission))) {
+    const { ownerKind, profile } = await actorPermissions(deps, actor);
+    if (!ownerKind && permissions.some((permission) => !permits(profile, spaceId, permission))) {
       throw new ORPCError("FORBIDDEN", { message: "You do not have permission for this change." });
     }
   });
