@@ -13,6 +13,8 @@ export const ActorSchema = z.object({
   email: z.string().email(),
   /** Deprecated wire field. App accounts have no deployment role; always false. */
   isDeploymentOwner: z.boolean(),
+  /** Set on an authenticated request only after checking the deployment’s Support SSO identity. */
+  supportAccess: z.literal(true).optional(),
 });
 export type Actor = z.infer<typeof ActorSchema>;
 

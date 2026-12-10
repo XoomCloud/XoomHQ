@@ -19,6 +19,7 @@ import {
   runAsSystem,
   runAsTenant,
   SpacePausedError,
+  spaceMembershipRole,
   spacePaused,
 } from "@rakazo/db";
 import { clientErrorStatus } from "../client-error-status.js";
@@ -126,7 +127,12 @@ export function createBotAccess(deps: BotAccessDeps) {
   /** The member the caller is in a Space, or nothing once they left it or it is being deleted. */
   async function memberActor(caller: BotCaller, spaceId: string): Promise<Actor | null> {
     const membership = await prisma.spaceMember.findFirst({
-      where: { userId: caller.userId, spaceId, space: { deletingAt: null } },
+      where: {
+        userId: caller.userId,
+        spaceId,
+        space: { deletingAt: null },
+        ...spaceMembershipRole(),
+      },
       select: { spaceId: true },
     });
     return membership
@@ -165,7 +171,7 @@ export function createBotAccess(deps: BotAccessDeps) {
 
   async function spaceActors(caller: BotCaller) {
     const memberships = await prisma.spaceMember.findMany({
-      where: { userId: caller.userId, space: { deletingAt: null } },
+      where: { userId: caller.userId, space: { deletingAt: null }, ...spaceMembershipRole() },
       orderBy: [{ space: { isDefault: "desc" } }, { createdAt: "asc" }],
       select: { spaceId: true, space: { select: { name: true, pausedAt: true } } },
     });

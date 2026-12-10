@@ -746,8 +746,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   app.onError(handleHttpError);
   const inFlight = trackInFlightRequests();
   app.use("*", inFlight.middleware);
-  app.use("*", requestLogging(logger));
-  app.use("*", clientSurfaceLogging());
+  app.use("*", requestLogging(logger), clientSurfaceLogging());
   app.use("*", clientIpMiddleware(clientIp, env.clientIpHeader));
   app.use(
     "*",
@@ -764,6 +763,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const { readSession, sendRenewedCookies, requestSession, sessionActor } = requestSessions({
     auth,
     prisma,
+    supportEmail: env.oidc?.supportIdentity?.email,
   });
   app.use("*", sendRenewedCookies);
   // Session and account replies must never be stored by a client or an HTTP cache.

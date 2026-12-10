@@ -80,3 +80,67 @@ describe("sessionActor", () => {
     ).rejects.toMatchObject({ kind: "FORBIDDEN", code: "SPACE_PAUSED" });
   });
 });
+
+describe("Support SSO Space access", () => {
+  function supportFixture(verified: boolean) {
+    const createMembership = vi.fn(async () => ({ count: 1 }));
+    const db = {
+      spaceMember: {
+        findFirst: vi.fn(async () =>
+          createMembership.mock.calls.length ? { spaceId: actor.spaceId } : null,
+        ),
+        createMany: createMembership,
+      },
+      space: {
+        findFirst: vi.fn(async () => ({
+          id: actor.spaceId,
+          name: "Private Space",
+          organizationId: "other-org",
+          isDefault: false,
+        })),
+      },
+      member: { createMany: vi.fn(async () => ({ count: 0 })) },
+      $queryRaw: vi.fn(async () => []),
+    };
+    const client = {
+      ...db,
+      $transaction: async (work: (transaction: typeof db) => Promise<unknown>) => work(db),
+    } as unknown as PrismaClient;
+    const auth = {
+      api: {
+        getSession: vi.fn(async () => ({
+          headers: new Headers(),
+          response: { user: { ...user, emailVerified: true }, session: { id: "session-1" } },
+        })),
+      },
+      isBrokerSupportAccount: vi.fn(async () => verified),
+    } as unknown as Auth;
+    const { requestSession } = requestSessions({ auth, prisma: client, supportEmail: actor.email });
+    const request = new Request("http://127.0.0.1", {
+      headers: { "x-rakazo-space-id": actor.spaceId },
+    });
+    return { requestSession, request, db, createMembership };
+  }
+
+  it("opens a Space for a verified Support SSO session and leaves a normal Space scope", async () => {
+    const { requestSession, request, createMembership } = supportFixture(true);
+    await expect(requestSession(request)).resolves.toMatchObject({
+      actor: { ...actor, supportAccess: true },
+    });
+    expect(createMembership).toHaveBeenCalledExactlyOnceWith({
+      data: expect.objectContaining({ userId: user.id, spaceId: actor.spaceId, role: "support" }),
+      skipDuplicates: true,
+    });
+  });
+
+  it("requires broker verification even when the account email matches Support", async () => {
+    const { requestSession, request, db, createMembership } = supportFixture(false);
+    await expect(requestSession(request)).resolves.toBeNull();
+    expect(db.spaceMember.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: user.id, spaceId: actor.spaceId, role: { not: "support" } },
+      }),
+    );
+    expect(createMembership).not.toHaveBeenCalled();
+  });
+});

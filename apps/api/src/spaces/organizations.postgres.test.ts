@@ -37,6 +37,7 @@ import {
   requireMembership,
   runAsSystem,
   setOrganizationDeletionLease,
+  spaceIsShared,
 } from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryObjectStorage } from "../../../../packages/adapters/src/storage/object-storage.test-support.js";
@@ -46,6 +47,7 @@ import {
   finishStalledOrganizationDeletions,
 } from "../account/account-deletion.js";
 import { accountDeletionHooks } from "../auth/session-hooks.js";
+import { openSupportSpace } from "../auth/support-space.js";
 import { createBillingService } from "../billing/billing.js";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -158,6 +160,29 @@ describePostgres("organizations (PostgreSQL)", () => {
     await rm(root, { recursive: true, force: true });
     await db.prisma.$disconnect();
     await db.pool.end();
+  });
+
+  it("lists and opens a future private Space for verified Support", async () => {
+    const support = { ...(await signup()), supportAccess: true as const };
+    const customer = await signup();
+    const privateSpace = await client(customer).spaces.create({ name: "Private project" });
+    const user = { id: support.userId, email: support.email };
+
+    const navigation = await client(support).spaces.list();
+    expect(navigation.spaces).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: privateSpace.id })]),
+    );
+    await expect(openSupportSpace(prisma, support.userId, privateSpace.id)).resolves.toBe(true);
+    await expect(
+      requireMembership(prisma, user, privateSpace.id, undefined, true),
+    ).resolves.toMatchObject({ spaceId: privateSpace.id, supportAccess: true });
+    await expect(requireMembership(prisma, user, privateSpace.id)).rejects.toBeInstanceOf(
+      IsolationError,
+    );
+    await expect(
+      requireMembership(prisma, user, customer.spaceId, undefined, true),
+    ).rejects.toBeInstanceOf(IsolationError);
+    await expect(spaceIsShared(system, privateSpace.id)).resolves.toBe(false);
   });
 
   it("creates a named organization with a same-named default Space and lists only the caller's", async () => {
