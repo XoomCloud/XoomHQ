@@ -16,6 +16,7 @@ import {
   homeOrganizationId,
   IsolationError,
   isOwnerRole,
+  LIVE_ORGANIZATION,
   leaveSpace,
   listSpaceMembers,
   previewSpaceInvite,
@@ -26,7 +27,9 @@ import {
   runAsTenant,
   SPACE_DELETION_CLAIM_TIMEOUT_MS,
   SpaceNotFoundError,
+  SUPPORT_SPACE_ROLE,
   setSpaceSettingOverride,
+  spaceMembershipRole,
   spaceSettingOverrides,
 } from "@rakazo/db";
 import { hasChatHistory } from "../account/first-bot.js";
@@ -52,7 +55,7 @@ async function asMemberOf<T>(
   fn: () => Promise<T>,
 ): Promise<T> {
   const member = await prisma.spaceMember.findFirst({
-    where: { spaceId, userId: actor.userId },
+    where: { spaceId, userId: actor.userId, ...spaceMembershipRole(actor) },
     select: { id: true },
   });
   if (!member) throw new SpaceNotFoundError();
@@ -376,24 +379,43 @@ async function memberSpaceNavigation(
 ): Promise<SpaceNavigation> {
   // The member's own organization, plus every Space shared with them from someone else's.
   const organizationId = await homeOrganizationId(deps.prisma, actor);
-  const memberships = await deps.prisma.spaceMember.findMany({
-    where: {
-      userId: actor.userId,
-      OR: [{ organizationId }, { member: { role: GUEST_ROLE } }],
-    },
-    select: {
-      spaceId: true,
-      role: true,
-      space: {
-        select: {
-          name: true,
-          isDefault: true,
-          deletingAt: true,
+  const memberships = actor.supportAccess
+    ? (
+        await deps.prisma.space.findMany({
+          where: { deletingAt: null, organization: LIVE_ORGANIZATION },
+          select: {
+            id: true,
+            name: true,
+            isDefault: true,
+            deletingAt: true,
+            memberships: { where: { userId: actor.userId }, select: { role: true } },
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        })
+      ).map(({ id, memberships, ...space }) => ({
+        spaceId: id,
+        role: memberships[0]?.role ?? SUPPORT_SPACE_ROLE,
+        space,
+      }))
+    : await deps.prisma.spaceMember.findMany({
+        where: {
+          userId: actor.userId,
+          OR: [{ organizationId }, { member: { role: GUEST_ROLE } }],
+          ...spaceMembershipRole(),
         },
-      },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+        select: {
+          spaceId: true,
+          role: true,
+          space: {
+            select: {
+              name: true,
+              isDefault: true,
+              deletingAt: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "asc" },
+      });
   const spaceIds = memberships.map((membership) => membership.spaceId);
   const inactiveSpaceIds = spaceIds.filter((spaceId) => spaceId !== actor.spaceId);
   const [
@@ -436,13 +458,13 @@ async function memberSpaceNavigation(
     // Spaces someone from outside their organization belongs to, marked so nobody shares
     // there unaware.
     deps.prisma.spaceMember.findMany({
-      where: { spaceId: { in: spaceIds }, member: { role: GUEST_ROLE } },
+      where: { spaceId: { in: spaceIds }, member: { role: GUEST_ROLE }, ...spaceMembershipRole() },
       select: { spaceId: true },
       distinct: ["spaceId"],
     }),
     deps.prisma.spaceMember.groupBy({
       by: ["spaceId"],
-      where: { spaceId: { in: spaceIds } },
+      where: { spaceId: { in: spaceIds }, ...spaceMembershipRole() },
       _count: { _all: true },
     }),
   ]);

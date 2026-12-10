@@ -1,7 +1,7 @@
 import type { Actor } from "@rakazo/contracts";
 import { GROUP_MEMBER_MIN } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem } from "@rakazo/db";
+import { runAsSystem, spaceMembershipRole } from "@rakazo/db";
 
 /** The other Space holding one of the caller's own bots, among the Spaces they belong to in any organization. */
 export function otherSpaceOfBot(
@@ -16,7 +16,10 @@ export function otherSpaceOfBot(
         userId: actor.userId,
         archivedAt: null,
         spaceId: { not: actor.spaceId },
-        space: { deletingAt: null, memberships: { some: { userId: actor.userId } } },
+        space: {
+          deletingAt: null,
+          memberships: { some: { userId: actor.userId, ...spaceMembershipRole(actor) } },
+        },
       },
       select: { spaceId: true },
     });
@@ -39,7 +42,10 @@ export function otherSpaceOfGroup(
         id: groupId,
         archivedAt: null,
         spaceId: { not: actor.spaceId },
-        space: { deletingAt: null, memberships: { some: { userId: actor.userId } } },
+        space: {
+          deletingAt: null,
+          memberships: { some: { userId: actor.userId, ...spaceMembershipRole(actor) } },
+        },
       },
       select: {
         spaceId: true,

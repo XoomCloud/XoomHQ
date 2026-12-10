@@ -4,6 +4,12 @@ import { hiddenPersonalOrganizationId } from "../spaces/personal-organization.js
 import type { PrismaClient } from "./client.js";
 import { runAsSystem } from "./row-security.js";
 
+export const SUPPORT_SPACE_ROLE = "support";
+
+export function spaceMembershipRole(actor?: Pick<Actor, "supportAccess">) {
+  return actor?.supportAccess ? {} : { role: { not: SUPPORT_SPACE_ROLE } };
+}
+
 export class IsolationError extends Error {
   constructor(message = "Resource not found") {
     super(message);
@@ -35,10 +41,15 @@ export async function requireMembership(
   user: { id: string; email: string },
   requestedSpaceId?: string | null,
   session?: MembershipSession,
+  supportAccess?: true,
 ): Promise<Actor> {
   const membership = requestedSpaceId
     ? await prisma.spaceMember.findFirst({
-        where: { userId: user.id, spaceId: requestedSpaceId },
+        where: {
+          userId: user.id,
+          spaceId: requestedSpaceId,
+          ...spaceMembershipRole({ supportAccess }),
+        },
         select: { spaceId: true },
       })
     : await openedMembership(prisma, user.id, session);
@@ -50,6 +61,7 @@ export async function requireMembership(
     spaceId: membership.spaceId,
     email: user.email,
     isDeploymentOwner: false,
+    ...(supportAccess ? { supportAccess } : {}),
   };
 }
 
@@ -72,7 +84,12 @@ async function openedMembership(
 
 function firstMembership(prisma: PrismaClient, userId: string, organizationId: string | null) {
   return prisma.spaceMember.findFirst({
-    where: { userId, ...(organizationId ? { organizationId } : {}), space: { deletingAt: null } },
+    where: {
+      userId,
+      ...(organizationId ? { organizationId } : {}),
+      space: { deletingAt: null },
+      ...spaceMembershipRole(),
+    },
     // A paused Space is opened only when it is the member's last.
     orderBy: [
       { space: { pausedAt: { sort: "asc", nulls: "first" } } },
@@ -118,7 +135,7 @@ async function opensInOrganization(
   organizationId: string,
 ): Promise<boolean> {
   const membership = await prisma.spaceMember.findFirst({
-    where: { userId, organizationId, space: { deletingAt: null } },
+    where: { userId, organizationId, space: { deletingAt: null }, ...spaceMembershipRole() },
     select: { id: true },
   });
   return membership !== null;
@@ -143,6 +160,7 @@ async function recentOrganizationId(prisma: PrismaClient, userId: string): Promi
       userId,
       space: { deletingAt: null },
       ...(hidden ? { organizationId: { not: hidden } } : {}),
+      ...spaceMembershipRole(),
     },
     orderBy: [{ space: { isDefault: "desc" } }, { createdAt: "asc" }, { id: "asc" }],
     select: { organizationId: true },
@@ -172,7 +190,7 @@ async function lastActiveSpaceId(prisma: PrismaClient, userId: string): Promise<
         ORDER BY run."completedAt" DESC
         LIMIT 1
       ) AS latest
-      WHERE member."userId" = ${userId}
+      WHERE member."userId" = ${userId} AND member.role <> ${SUPPORT_SPACE_ROLE}
       ORDER BY latest."completedAt" DESC
       LIMIT 1`;
   return latest?.spaceId ?? null;

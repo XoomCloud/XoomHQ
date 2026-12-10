@@ -5,6 +5,7 @@ import { computerScopeKey, userControlHeldBy } from "../computers/computers.js";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { runAsSystem } from "../database/row-security.js";
+import { spaceMembershipRole } from "../database/scope.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
 import { cancelRunsInTransaction } from "../runs/cancel-runs.js";
 import { appendEventInTransaction } from "../threads/events.js";
@@ -99,7 +100,9 @@ export async function spaceIsShared(
   db: Pick<PrismaClient, "spaceMember">,
   spaceId: string,
 ): Promise<boolean> {
-  return (await db.spaceMember.count({ where: { spaceId }, take: 2 })) > 1;
+  return (
+    (await db.spaceMember.count({ where: { spaceId, ...spaceMembershipRole() }, take: 2 })) > 1
+  );
 }
 
 export async function requireSpaceOwner(

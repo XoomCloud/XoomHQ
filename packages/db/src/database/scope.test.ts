@@ -63,7 +63,7 @@ describe("requireMembership", () => {
     });
     expect(prisma.spaceMember.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: "user-1", spaceId: "space-support" },
+        where: { userId: "user-1", spaceId: "space-support", role: { not: "support" } },
       }),
     );
   });
@@ -81,7 +81,12 @@ describe("requireMembership", () => {
 
     expect(prisma.spaceMember.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: "user-1", organizationId: "org-first", space: { deletingAt: null } },
+        where: {
+          userId: "user-1",
+          organizationId: "org-first",
+          space: { deletingAt: null },
+          role: { not: "support" },
+        },
         orderBy: [
           { space: { pausedAt: { sort: "asc", nulls: "first" } } },
           { space: { isDefault: "desc" } },
@@ -103,6 +108,7 @@ describe("requireMembership", () => {
           userId: "user-1",
           organizationId: "org-of-space-recent",
           space: { deletingAt: null },
+          role: { not: "support" },
         },
       }),
     );
@@ -119,7 +125,12 @@ describe("requireMembership", () => {
 
     expect(prisma.spaceMember.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: "user-1", organizationId: "org-pinned", space: { deletingAt: null } },
+        where: {
+          userId: "user-1",
+          organizationId: "org-pinned",
+          space: { deletingAt: null },
+          role: { not: "support" },
+        },
         select: expect.objectContaining({ spaceId: true }),
       }),
     );
@@ -147,7 +158,12 @@ describe("requireMembership", () => {
 
     expect(prisma.spaceMember.findFirst).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        where: { userId: "user-1", organizationId: "org-winner", space: { deletingAt: null } },
+        where: {
+          userId: "user-1",
+          organizationId: "org-winner",
+          space: { deletingAt: null },
+          role: { not: "support" },
+        },
       }),
     );
   });
@@ -166,6 +182,7 @@ describe("requireMembership", () => {
           userId: "user-1",
           organizationId: "org-of-space-recent",
           space: { deletingAt: null },
+          role: { not: "support" },
         },
       }),
     );

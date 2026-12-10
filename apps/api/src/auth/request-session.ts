@@ -4,6 +4,7 @@ import type { PrismaClient } from "@rakazo/db";
 import { IsolationError, requireMembership, SpacePausedError, spacePaused } from "@rakazo/db";
 import { enrichLogContext, warnExpectedFailure } from "@rakazo/logging";
 import type { MiddlewareHandler } from "hono";
+import { openSupportSpace } from "./support-space.js";
 
 /**
  * No membership is no actor, which the RPC layer answers as 401. A database
@@ -20,7 +21,15 @@ export async function actorFromMembership(membership: Promise<Actor>): Promise<A
 }
 
 /** Who sent a request: its session, and the member it acts as in the Space it names. */
-export function requestSessions({ auth, prisma }: { auth: Auth; prisma: PrismaClient }) {
+export function requestSessions({
+  auth,
+  prisma,
+  supportEmail,
+}: {
+  auth: Auth;
+  prisma: PrismaClient;
+  supportEmail?: string;
+}) {
   // Reading a session here can renew it. The browser must get the renewed cookie too,
   // or it keeps the one from sign-in and is signed out when that one expires.
   const renewedSessionCookies = new WeakMap<Request, string[]>();
@@ -57,9 +66,26 @@ export function requestSessions({ auth, prisma }: { auth: Auth; prisma: PrismaCl
     // The bearer plugin turns a signed `Authorization: Bearer` into the session cookie.
     const session = await readSession(request, disableRefresh);
     if (!session?.user) return null;
-    const actor = await actorFromMembership(
-      requireMembership(prisma, session.user, spaceId, session.session),
-    );
+    const supportAccess =
+      session.user.emailVerified &&
+      session.user.email.toLowerCase() === supportEmail &&
+      (await auth.isBrokerSupportAccount(session.user.id))
+        ? true
+        : undefined;
+    const findActor = () =>
+      actorFromMembership(
+        requireMembership(prisma, session.user, spaceId, session.session, supportAccess),
+      );
+    let actor = await findActor();
+    if (
+      !actor &&
+      supportAccess &&
+      spaceId &&
+      !disableRefresh &&
+      (await openSupportSpace(prisma, session.user.id, spaceId))
+    ) {
+      actor = await findActor();
+    }
     return actor && { actor, sessionId: session.session.id };
   };
   /**
