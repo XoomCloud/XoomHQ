@@ -204,7 +204,11 @@ export function SidebarFooter({
                 className="w-full justify-start gap-2.5 font-normal"
                 onClick={onUserPermissions}
               >
-                <ShieldCheck className="text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
+                <ShieldCheck
+                  className="text-muted-foreground"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
                 <Trans>User permissions</Trans>
               </Button>
             ) : null}
