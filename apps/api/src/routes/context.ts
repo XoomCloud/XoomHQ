@@ -644,7 +644,8 @@ export function createRouterContext(deps: RouterDeps) {
   });
 
   const authed = os.use(signedIn).use(async ({ context, next, path }, input) => {
-    await assertPermissions(deps, context.actor, procedurePermissions(path.join("/"), input));
+    const { permissions, spaceId } = procedurePermissions(path.join("/"), input);
+    await assertPermissions(deps, context.actor, permissions, spaceId);
     const result = await next();
     const event = procedureSecurityEvent(path, input, context.actor, result.output);
     if (event) await recordSecurityEvent(event);

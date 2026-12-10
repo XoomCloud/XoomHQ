@@ -54,11 +54,12 @@ export async function assertPermissions(
   deps: AccessDeps,
   actor: Actor,
   permissions: readonly Permission[],
+  spaceId = actor.spaceId,
 ) {
   if (!permissions.length || !permissionsEnabled(deps)) return;
   await runAsSystem("read the signed-in user's deployment permission profile", async () => {
     const { owner, profile } = await actorPermissions(deps, actor);
-    if (!owner && permissions.some((permission) => !permits(profile, actor.spaceId, permission))) {
+    if (!owner && permissions.some((permission) => !permits(profile, spaceId, permission))) {
       throw new ORPCError("FORBIDDEN", { message: "You do not have permission for this change." });
     }
   });
@@ -95,7 +96,13 @@ const protectedProcedures = {
   clearShared: ["threads/clear"],
   botDelete: ["bots/remove", "groups/remove"],
   groups: ["groups/create", "groups/duplicate"],
-  botModels: ["models/setRole", "models/setDefault", "models/setBackups", "models/setMedia"],
+  botModels: [
+    "models/setRole",
+    "models/setDefault",
+    "models/setBackups",
+    "models/setMedia",
+    "models/organizationConnections/select",
+  ],
   modelConnections: [
     "models/connect",
     "models/beginOAuth",
@@ -108,7 +115,12 @@ const protectedProcedures = {
     "models/probeCatalog",
     "models/saveModelSettings",
   ],
-  modelPolicy: ["models/deployment/update"],
+  modelPolicy: [
+    "models/deployment/update",
+    "models/organizationConnections/create",
+    "models/organizationConnections/remove",
+    "models/organizationConnections/setDefault",
+  ],
   approvedApps: [
     "connections/begin",
     "connections/complete",
@@ -156,8 +168,22 @@ const protectedProcedures = {
     "botSecrets/remove",
     "agentSecrets/put",
     "agentSecrets/remove",
+    "credentialProviders/connect",
+    "credentialProviders/createPairing",
+    "credentialProviders/sync",
+    "credentialProviders/disconnect",
+    "credentialProviders/saveLogin",
+    "credentialProviders/makeLoginBot",
   ],
-  revealSecrets: ["vault/reveal", "bots/revealWebhookSecret"],
+  revealSecrets: [
+    "vault/reveal",
+    "bots/revealWebhookSecret",
+    "organizations/vault/signIn",
+    "organizations/vault/revokeSession",
+    "organizations/vault/create",
+    "organizations/vault/setAgents",
+    "organizations/vault/remove",
+  ],
   memory: ["memory/update", "memory/remove", "memory/setDefaultScope"],
   memoryProvider: ["memory/connectProvider", "memory/updateProvider", "memory/disconnectProvider"],
   voice: ["voice/setVoice", "voice/setSpeechModel"],
@@ -256,7 +282,7 @@ const protectedPaths = new Map<string, Permission>(
   ),
 );
 
-export function procedurePermissions(path: string, input: unknown): Permission[] {
+export function procedurePermissions(path: string, input: unknown) {
   const permission = protectedPaths.get(path);
   const result = permission ? [permission] : [];
   const data = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
@@ -301,14 +327,14 @@ export function procedurePermissions(path: string, input: unknown): Permission[]
       data.useComputer === true)
   )
     result.push("routineTriggers");
-  if (path.startsWith("organizations/vault/") && !path.endsWith("/list"))
-    result.push("revealSecrets");
-  if (path.startsWith("models/organizationConnections/") && !path.endsWith("/list"))
-    result.push("modelPolicy");
-  if (
-    path.startsWith("credentialProviders/") &&
-    !["credentialProviders/logins", "credentialProviders/status"].includes(path)
-  )
-    result.push("vault");
-  return result;
+  // These calls name a Space other than the one bound to the session.
+  const explicitSpace =
+    (path === "spaces/rename" ||
+      path === "spaces/members/add" ||
+      path === "spaces/members/remove" ||
+      path === "spaces/invites/cancel") &&
+    typeof data.spaceId === "string"
+      ? data.spaceId
+      : undefined;
+  return { permissions: result, spaceId: explicitSpace };
 }

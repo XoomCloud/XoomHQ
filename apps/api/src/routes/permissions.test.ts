@@ -82,6 +82,13 @@ describe("deployment user permissions", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("checks the Space named in a mutation, even from a managed Space", async () => {
+    const { lead } = fixture({ role: "super", managedSpaceIds: [staff.spaceId], tiers: {} });
+    await expect(
+      lead.spaces.rename({ spaceId: "space-2", name: "Other team" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("honors a row-level Admin override without granting permission to edit users", async () => {
     const { lead, updateMany } = fixture({ ...standard, tiers: { modelConnections: "admin" } });
     await lead.models.rename({ credentialId: "test", label: "Work" });
