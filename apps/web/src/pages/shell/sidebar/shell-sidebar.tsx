@@ -10,6 +10,7 @@ import {
   InputGroupInput,
   Sidebar,
 } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
 import { Search, SlidersHorizontal } from "lucide-react";
 import type { ReactNode, Ref, UIEvent } from "react";
 import { useState } from "react";
@@ -20,7 +21,7 @@ import { CreateOrganizationDialog } from "../../../components/spaces/CreateOrgan
 import { InviteDialog } from "../../../components/spaces/InviteDialog";
 import { useSignOut } from "../../../lib/auth/sign-out";
 import type { BotsSidebarDensity } from "../../../lib/preferences/bots-sidebar-density-pref";
-import { useQueryUserId } from "../../../lib/query/query";
+import { useQueryUserId, useSpaceQueries } from "../../../lib/query/query";
 import { switchOrganization, useOrganizations } from "../../../lib/spaces/organizations";
 import { ActivityList } from "../../space/ActivityList";
 import { SpaceSearchResults } from "../../space/SpaceSearch";
@@ -373,6 +374,10 @@ function ShellSidebarFooter({
       : null;
   const usage = useUsageHint();
   const [menuOpen, setMenuOpen] = useState(false);
+  const permissions = useQuery({
+    ...useSpaceQueries().permissions.current.queryOptions(),
+    enabled: menuOpen,
+  });
   const [inviteOpen, setInviteOpen] = useState(false);
   const [creatingOrganization, setCreatingOrganization] = useState(false);
   const referral = billing?.referral;
@@ -447,6 +452,15 @@ function ShellSidebarFooter({
           setMenuOpen(false);
           openSettings("general");
         }}
+        onUserPermissions={
+          permissions.data?.owner
+            ? () => {
+                setMenuOpen(false);
+                closeMobileSidebar();
+                navigate("/admin/permissions");
+              }
+            : undefined
+        }
         usage={usage}
         onUsage={() => {
           setMenuOpen(false);
