@@ -746,8 +746,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   app.onError(handleHttpError);
   const inFlight = trackInFlightRequests();
   app.use("*", inFlight.middleware);
-  app.use("*", requestLogging(logger));
-  app.use("*", clientSurfaceLogging());
+  app.use("*", requestLogging(logger), clientSurfaceLogging());
   app.use("*", clientIpMiddleware(clientIp, env.clientIpHeader));
   app.use(
     "*",
