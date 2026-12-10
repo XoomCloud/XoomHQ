@@ -20,6 +20,7 @@ const READS: Record<ReadChangeKind, readonly Procedure[]> = {
     ["connections", "tools"],
   ],
   preferences: [
+    ["permissions", "current"],
     ["mcpClients", "list"],
     ["approvalRules", "list"],
     ["approvalRules", "effective"],

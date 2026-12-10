@@ -4,6 +4,7 @@ import { ContextMenu } from "@rakazo/ui-web";
 import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { lazyOverlay } from "../../../components/ErrorBoundary";
+import { usePermissionAccess } from "../../../lib/query/permission-access";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import type { ShellDialogsState } from "../shell-dialogs";
 import type { SnoozeChat } from "../sidebar/use-chat-snooze";
@@ -150,6 +151,7 @@ export function ChatContextMenu({
   openChatSettings: (kind: "bot" | "group", id: string) => void;
   navigate: (path: string) => void;
 }) {
+  const can = usePermissionAccess();
   const chat = bot ?? group;
   if (!chat) return null;
   const target = bot
@@ -158,6 +160,8 @@ export function ChatContextMenu({
   return (
     <BotContextMenu
       bot={chat}
+      can={can}
+      group={!!group}
       onClose={onClose}
       sections={sections}
       ordering={ordering}

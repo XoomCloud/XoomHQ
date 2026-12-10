@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, BotSection } from "@rakazo/contracts";
+import type { Bot, BotSection, Permission } from "@rakazo/contracts";
 import type { SnoozePreset } from "@rakazo/core";
 import { SNOOZE_PRESETS, snoozePresetTime } from "@rakazo/core";
 import {
@@ -34,6 +34,8 @@ const PRESET_DAYS: ReadonlySet<SnoozePreset> = new Set(["tomorrow", "nextWeek"])
 /** A roster row's context menu content; `onClose` serves the lazy-load error fallback. */
 export function BotContextMenu({
   bot,
+  can,
+  group,
   onTogglePinned,
   sections,
   onMoveToSection,
@@ -50,6 +52,8 @@ export function BotContextMenu({
   onDelete,
 }: {
   bot: ChatMenuTarget;
+  can: (permission: Permission) => boolean;
+  group: boolean;
   onClose: () => void;
   onTogglePinned: () => void;
   sections: BotSection[];
@@ -82,46 +86,50 @@ export function BotContextMenu({
       aria-label={t`Actions for ${bot.name}`}
       className="max-h-[min(420px,calc(100vh-16px))] w-[264px] overflow-y-auto"
     >
-      <ContextMenuItem onClick={onTogglePinned}>
-        <Pin />
-        {bot.pinned ? t`Unpin` : t`Pin`}
-      </ContextMenuItem>
-      <ContextMenuSub>
-        <ContextMenuSubTrigger>
-          <Folder />
-          {t`Move to`}
-        </ContextMenuSubTrigger>
-        <ContextMenuSubContent className="max-h-[min(420px,calc(100vh-16px))] min-w-[180px] overflow-y-auto">
-          {sections.map((section) => (
-            <ContextMenuItem key={section.id} onClick={() => onMoveToSection(section.id)}>
+      {can("botRoster") ? (
+        <>
+          <ContextMenuItem onClick={onTogglePinned}>
+            <Pin />
+            {bot.pinned ? t`Unpin` : t`Pin`}
+          </ContextMenuItem>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
               <Folder />
-              <span dir="auto">{section.name}</span>
-              {bot.sectionId === section.id ? <Check className="ms-auto" /> : null}
-            </ContextMenuItem>
-          ))}
-          <ContextMenuItem onClick={() => onMoveToSection(null)}>
-            <Folder />
-            {t`Unassigned`}
-            {bot.sectionId === null ? <Check className="ms-auto" /> : null}
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onClick={onCreateSection}>
-            <FolderPlus />
-            {t`New section`}
-          </ContextMenuItem>
-          {bot.sectionId && onRenameSection ? (
-            <ContextMenuItem onClick={() => onRenameSection(bot.sectionId!)}>
-              <Pencil />
-              {t`Rename section`}
-            </ContextMenuItem>
-          ) : null}
-        </ContextMenuSubContent>
-      </ContextMenuSub>
+              {t`Move to`}
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent className="max-h-[min(420px,calc(100vh-16px))] min-w-[180px] overflow-y-auto">
+              {sections.map((section) => (
+                <ContextMenuItem key={section.id} onClick={() => onMoveToSection(section.id)}>
+                  <Folder />
+                  <span dir="auto">{section.name}</span>
+                  {bot.sectionId === section.id ? <Check className="ms-auto" /> : null}
+                </ContextMenuItem>
+              ))}
+              <ContextMenuItem onClick={() => onMoveToSection(null)}>
+                <Folder />
+                {t`Unassigned`}
+                {bot.sectionId === null ? <Check className="ms-auto" /> : null}
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem onClick={onCreateSection}>
+                <FolderPlus />
+                {t`New section`}
+              </ContextMenuItem>
+              {bot.sectionId && onRenameSection ? (
+                <ContextMenuItem onClick={() => onRenameSection(bot.sectionId!)}>
+                  <Pencil />
+                  {t`Rename section`}
+                </ContextMenuItem>
+              ) : null}
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </>
+      ) : null}
       <ContextMenuItem onClick={onToggleUnread}>
         {bot.unread ? <BellDot /> : <Bell />}
         {bot.unread ? t`Mark as Read` : t`Mark as Unread`}
       </ContextMenuItem>
-      {ordering ? (
+      {can("botRoster") && ordering ? (
         <>
           <ContextMenuItem disabled={!ordering.up} onClick={ordering.up}>
             <ArrowUp />
@@ -165,28 +173,42 @@ export function BotContextMenu({
           </ContextMenuSubContent>
         </ContextMenuSub>
       )}
-      <ContextMenuSeparator />
-      <ContextMenuItem onClick={onEdit}>
-        <Pencil />
-        {t`Edit Profile`}
-      </ContextMenuItem>
-      <ContextMenuItem onClick={onDuplicate}>
-        <Copy />
-        {t`Duplicate`}
-      </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onClick={onClear}>
-        <Eraser />
-        {t`Clear conversation`}
-      </ContextMenuItem>
-      <ContextMenuItem onClick={onArchive}>
-        <Archive />
-        {t`Archive`}
-      </ContextMenuItem>
-      <ContextMenuItem variant="destructive" onClick={onDelete}>
-        <Trash2 />
-        {t`Delete`}
-      </ContextMenuItem>
+      {can(group ? "groups" : "botProfile") || can(group ? "groups" : "botCreate") ? (
+        <ContextMenuSeparator />
+      ) : null}
+      {can(group ? "groups" : "botProfile") ? (
+        <ContextMenuItem onClick={onEdit}>
+          <Pencil />
+          {t`Edit Profile`}
+        </ContextMenuItem>
+      ) : null}
+      {can(group ? "groups" : "botCreate") ? (
+        <ContextMenuItem onClick={onDuplicate}>
+          <Copy />
+          {t`Duplicate`}
+        </ContextMenuItem>
+      ) : null}
+      {can("clearShared") || can("botArchive") || can("botDelete") ? (
+        <ContextMenuSeparator />
+      ) : null}
+      {can("clearShared") ? (
+        <ContextMenuItem onClick={onClear}>
+          <Eraser />
+          {t`Clear conversation`}
+        </ContextMenuItem>
+      ) : null}
+      {can("botArchive") ? (
+        <ContextMenuItem onClick={onArchive}>
+          <Archive />
+          {t`Archive`}
+        </ContextMenuItem>
+      ) : null}
+      {can("botDelete") ? (
+        <ContextMenuItem variant="destructive" onClick={onDelete}>
+          <Trash2 />
+          {t`Delete`}
+        </ContextMenuItem>
+      ) : null}
     </ContextMenuContent>
   );
 }

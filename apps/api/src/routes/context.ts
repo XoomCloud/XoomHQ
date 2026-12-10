@@ -64,6 +64,7 @@ import {
   runAsTenant,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
+import { assertPermissions, procedurePermissions } from "../auth/permissions.js";
 import { procedureSecurityEvent } from "../auth/security-audit.js";
 import { createAgentImportServices } from "../bots/agent-import-services.js";
 import { createAgentSkillsService } from "../bots/agent-skills.js";
@@ -636,11 +637,15 @@ export function createRouterContext(deps: RouterDeps) {
     const actor = context.actor;
     if (!actor) throw new ORPCError("UNAUTHORIZED");
     // Listing their Spaces stays open, so a member can switch out of a paused one.
-    if (path.join(".") !== "spaces.list") await assertSpaceNotPaused(deps.prisma, actor.spaceId);
+    if (path.join(".") !== "spaces.list" && path[0] !== "permissions") {
+      await assertSpaceNotPaused(deps.prisma, actor.spaceId);
+    }
     return asTenant(actor, () => next({ context: { ...context, actor } }));
   });
 
   const authed = os.use(signedIn).use(async ({ context, next, path }, input) => {
+    const { permissions, spaceId } = procedurePermissions(path.join("/"), input);
+    await assertPermissions(deps, context.actor, permissions, spaceId);
     const result = await next();
     const event = procedureSecurityEvent(path, input, context.actor, result.output);
     if (event) await recordSecurityEvent(event);

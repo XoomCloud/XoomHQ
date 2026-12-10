@@ -16,7 +16,7 @@ export async function isAdmin(deps: AdminDeps, userId: string): Promise<boolean>
   });
   if (!user?.emailVerified) return false;
   const email = user.email.toLowerCase();
-  if (support && email === support.email) return support.verify(userId);
+  if (support) return email === support.email && support.verify(userId);
   return admins.includes(email);
 }
 
