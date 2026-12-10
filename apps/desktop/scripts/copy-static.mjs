@@ -29,4 +29,8 @@ await Promise.all([
     copyFile(path.join(root, "src", file), path.join(dist, path.basename(file))),
   ),
   copyFile(TOKENS_FILE, path.join(dist, "tokens.css")),
+  copyFile(
+    path.join(root, "../web/public/xoomhq/wordmark.png"),
+    path.join(dist, "xoomhq-wordmark.png"),
+  ),
 ]);

@@ -245,6 +245,8 @@ export interface DesktopSetupState {
   /** Hosted Rakazo origin, saved as an `existing` server when chosen. */
   cloudUrl: string;
   saved: DesktopSetup | null;
+  /** Addresses offered by the server picker. Entries are opened with their saved headers. */
+  savedServers?: string[];
   /** Present when a saved or newly selected server could not be reopened. */
   error?: string;
 }
@@ -309,6 +311,7 @@ export interface RakazoSetup {
   /** The page's language and its translations, keyed by the English text; empty for English. */
   locale: { lang: string; dir: "ltr" | "rtl"; messages: Readonly<Record<string, string>> };
   state: () => Promise<DesktopSetupState>;
+  switchServer: (address: string) => Promise<{ ok: boolean; error?: string }>;
   test: (url: string, headers?: Record<string, string>) => Promise<DesktopReachability>;
   save: (setup: DesktopSetup) => Promise<{ ok: boolean; error?: string }>;
   quit: () => Promise<void>;

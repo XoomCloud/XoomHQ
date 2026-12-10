@@ -101,6 +101,7 @@ function mount(saved: DesktopSetup | null, locale = ENGLISH, platform = "linux")
       stateCalls.push(call);
       return call.promise;
     },
+    switchServer: () => Promise.resolve({ ok: true }),
     test: () => {
       const call = deferred<DesktopReachability>();
       checkCalls.push(call);

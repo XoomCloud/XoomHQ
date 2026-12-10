@@ -812,6 +812,7 @@ app.whenReady().then(async () => {
     envUrl: process.env.RAKAZO_WEB_URL,
     saved: desktop.currentSetup,
     forceSetup: process.env.RAKAZO_FORCE_SETUP === "1",
+    customServersOnly: app.name === "XoomHQ",
   });
   if (process.env.RAKAZO_PERFORMANCE_CLEAR_CACHE === "1") {
     const cacheSessions = new Set<Session>([session.defaultSession]);
@@ -951,7 +952,6 @@ app.whenReady().then(async () => {
       if (target.source === "saved") await desktop.localStack.servesAddress(target.url);
       await openInitialServer(target.url);
     } else {
-      // An unreachable first-launch Cloud lands in setup, where the other servers are.
       showSetupWindow(
         target.source === "saved"
           ? t("Could not reconnect to the saved server. {detail}", {
