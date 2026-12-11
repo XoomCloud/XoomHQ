@@ -52,6 +52,15 @@ describe("setup store", () => {
     await expect(readSavedSetup(userData)).resolves.toEqual({ setup: current, servers: kept });
   });
 
+  it("keeps the remembered servers when there is no current server", async () => {
+    const servers = [{ mode: "existing" as const, serverUrl: "https://previous.example.com" }];
+    await writeSetup(userData, null, servers);
+    await expect(readSavedSetup(userData)).resolves.toEqual({ setup: null, servers });
+    await expect(savedStartupTarget(userData, { saved: null })).resolves.toEqual({
+      kind: "setup",
+    });
+  });
+
   it("clears saved setup so first-run runs again", async () => {
     await writeSetup(userData, { mode: "existing", serverUrl: "https://rakazo.example.com" }, []);
     await clearSetup(userData);

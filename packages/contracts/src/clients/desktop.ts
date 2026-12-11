@@ -312,6 +312,7 @@ export interface RakazoSetup {
   locale: { lang: string; dir: "ltr" | "rtl"; messages: Readonly<Record<string, string>> };
   state: () => Promise<DesktopSetupState>;
   switchServer: (address: string) => Promise<{ ok: boolean; error?: string }>;
+  forgetServer: (address: string) => Promise<boolean>;
   test: (url: string, headers?: Record<string, string>) => Promise<DesktopReachability>;
   save: (setup: DesktopSetup) => Promise<{ ok: boolean; error?: string }>;
   quit: () => Promise<void>;

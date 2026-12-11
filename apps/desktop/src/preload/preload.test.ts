@@ -301,6 +301,7 @@ describe("setup preload bridge", () => {
     expect(globalName).toBe("rakazoSetup");
     expect(bridge.platform).toBe("linux");
     expect(Object.keys(bridge).sort()).toEqual([
+      "forgetServer",
       "locale",
       "openLink",
       "platform",
@@ -316,6 +317,7 @@ describe("setup preload bridge", () => {
 
     await bridge.state();
     await bridge.switchServer("https://team.example.com");
+    await bridge.forgetServer("https://team.example.com");
     await bridge.test("http://127.0.0.1:5173");
     await bridge.save({ mode: "new", serverUrl: "http://127.0.0.1:5173" });
     await bridge.quit();
@@ -325,6 +327,7 @@ describe("setup preload bridge", () => {
     expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
       "desktop.setup.state",
       "desktop.setup.switch",
+      "desktop.setup.forget",
       "desktop.setup.test",
       "desktop.setup.save",
       "desktop.setup.quit",

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("rakazoSetup", {
   locale: ipcRenderer.sendSync("desktop.setup.locale") ?? { lang: "en", dir: "ltr", messages: {} },
   state: () => ipcRenderer.invoke("desktop.setup.state"),
   switchServer: (address) => ipcRenderer.invoke("desktop.setup.switch", address),
+  forgetServer: (address) => ipcRenderer.invoke("desktop.setup.forget", address),
   test: (url, headers) => ipcRenderer.invoke("desktop.setup.test", url, headers),
   save: (setup) => ipcRenderer.invoke("desktop.setup.save", setup),
   quit: () => ipcRenderer.invoke("desktop.setup.quit"),
