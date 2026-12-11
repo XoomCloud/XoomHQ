@@ -26,6 +26,16 @@ function fixture() {
       ? { spaceId, organizationId: "example-org", member: { user: subject } }
       : null,
   );
+  const oauth = {
+    begin: vi.fn(async () => ({
+      loginId: "attempt",
+      provider: "openai-codex",
+      mode: "auth-url" as const,
+      verificationUri: "https://example.test/authorize",
+      expiresInSeconds: 60,
+    })),
+    complete: vi.fn(async () => ({ status: "pending" as const })),
+  };
   const prisma = {
     space: { findUnique: async () => null },
     user: {
@@ -51,6 +61,7 @@ function fixture() {
   };
   const router = createRouter({
     env: {
+      supportModelSignInKey: "test-support-key",
       supportAdmin: { email: support.email, verify: async (id: string) => id === support.userId },
     },
     prisma: {
@@ -58,11 +69,16 @@ function fixture() {
       $transaction: async (work: (tx: typeof prisma) => Promise<unknown>) => work(prisma),
     },
     events: {},
+    oauthLogins: oauth,
   } as unknown as RouterDeps);
   return {
     updateMany,
     findMembership,
+    oauth,
     operator: createRouterClient(router, { context: { actor: support, sessionId: "confirmed" } }),
+    differentSession: createRouterClient(router, {
+      context: { actor: support, sessionId: "other" },
+    }),
     localOwner: createRouterClient(router, { context: { actor: assigned, sessionId: "assigned" } }),
     withoutSession: createRouterClient(router, { context: { actor: support } }),
   };
@@ -109,13 +125,54 @@ describe("support user settings", () => {
     expect(updateMany).not.toHaveBeenCalled();
   });
 
-  it("rejects subscription authorization at the dispatcher", async () => {
+  it("rejects API keys at the support dispatcher", async () => {
     const { operator, findMembership } = fixture();
     // A raw client can send more than the typed client allows.
-    const unsupported = { ...request, procedure: "models/beginOAuth" } as unknown as typeof request;
+    const unsupported = { ...request, procedure: "models/connect" } as unknown as typeof request;
     await expect(operator.supportSettings.execute(unsupported)).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
     expect(findMembership).not.toHaveBeenCalled();
+  });
+
+  it("starts a new subscription for the selected user and binds the attempt to support's session", async () => {
+    const { operator, differentSession, localOwner, oauth } = fixture();
+    const begin = {
+      ...request,
+      procedure: "models/beginOAuth" as const,
+      input: { provider: "openai-codex", credentialId: "existing", makeDefault: true },
+    };
+    await expect(localOwner.supportSettings.execute(begin)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    const started = (await operator.supportSettings.execute(begin)) as { loginId: string };
+    expect(oauth.begin).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        userId: subject.id,
+        spaceId,
+        credentialId: null,
+        settingsScope: "account",
+        codePage: true,
+        makeDefault: false,
+      }),
+    );
+    const complete = {
+      ...request,
+      procedure: "models/completeOAuth" as const,
+      input: { loginId: started.loginId },
+    };
+    await expect(differentSession.supportSettings.execute(complete)).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(
+      operator.supportSettings.execute({ ...complete, input: { loginId: "attempt" } }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(operator.supportSettings.execute(complete)).resolves.toEqual({
+      status: "pending",
+    });
+    expect(oauth.complete).toHaveBeenCalledExactlyOnceWith(
+      "attempt",
+      expect.objectContaining({ userId: subject.id, spaceId }),
+    );
   });
 });

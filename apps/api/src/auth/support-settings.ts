@@ -5,6 +5,7 @@ import { recordAuditEvent, requireMembership, runAsSystem } from "@rakazo/db";
 import * as z from "zod";
 import type { RouterContext } from "../routes/context.js";
 import { requirePermissionsOwner } from "./permissions.js";
+import { prepareSupportModelSignIn } from "./support-model-sign-in.js";
 
 const botChoices = z.array(
   z.object({
@@ -62,9 +63,15 @@ export function supportSettingsRoutes({ deps, authed }: RouterContext, routes: A
         )
           throw new ORPCError("FORBIDDEN");
 
+        const signIn = prepareSupportModelSignIn(
+          input.procedure,
+          input.input,
+          [sessionId, operator.userId, subject.actor.userId, subject.actor.spaceId],
+          deps.env?.supportModelSignInKey,
+        );
         const write = supportSettingsProcedures[input.procedure] === "write";
         if (write) await audit("support.user_settings.change_requested");
-        const output = await call(procedure, input.input, {
+        const output = await call(procedure, signIn?.input ?? input.input, {
           path,
           signal,
           context: { actor: subject.actor, signal, supportSettingsProcedure: input.procedure },
@@ -72,7 +79,7 @@ export function supportSettingsRoutes({ deps, authed }: RouterContext, routes: A
         if (write) await audit("support.user_settings.changed");
         if (input.procedure === "bots/list") return botChoices.parse(output);
         if (input.procedure === "mcp/servers/list") return appChoices.parse(output);
-        return output;
+        return signIn?.output ? signIn.output(output) : output;
 
         function audit(action: string) {
           return runAsSystem("attribute the settings change to the support operator", () =>
