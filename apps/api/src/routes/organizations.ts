@@ -90,6 +90,7 @@ export function organizationsRoutes(ctx: RouterContext) {
             const listed = await listOrganizationMembers(deps.prisma, {
               organizationId: input.organizationId,
               userId: context.actor.userId,
+              supportAccess: context.actor.supportAccess,
             });
             return {
               ...listed,
@@ -126,8 +127,9 @@ export function organizationsRoutes(ctx: RouterContext) {
               organizationId: input.organizationId,
               userId: context.actor.userId,
               memberUserId: input.userId,
+              supportAccess: context.actor.supportAccess,
             };
-            await revokeOrganizationMember(deps.prisma, ref);
+            const { fallbackOwnerId } = await revokeOrganizationMember(deps.prisma, ref);
             // The members changed once the revocation committed, so they hear it even if a later
             // step fails; the removed person's own list loses the organization too.
             try {
@@ -142,6 +144,7 @@ export function organizationsRoutes(ctx: RouterContext) {
                   organizationId: input.organizationId,
                   userId: input.userId,
                   removedBy: context.actor.userId,
+                  fallbackOwnerId,
                 },
                 async (departure) => {
                   await afterSpaceDeparture(

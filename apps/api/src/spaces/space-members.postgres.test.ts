@@ -229,6 +229,98 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
     });
   });
 
+  it("lets verified support remove a guest from a Space while keeping their other membership", async () => {
+    const owner = await person("owner");
+    const guest = await person("guest");
+    const admin = await person("support");
+    const first = await sharedSpace(owner, "First");
+    const second = await sharedSpace(owner, "Second");
+    for (const spaceId of [first, second]) {
+      await call(guest.actor, "spaces/invites/accept", { token: await invite(owner, spaceId) });
+    }
+    const client = verifiedSupport(admin);
+    await expect(
+      client.spaces.members.remove({ spaceId: first, userId: guest.id }),
+    ).resolves.toEqual({
+      ok: true,
+    });
+    const memberships = await system.spaceMember.findMany({ where: { userId: guest.id } });
+    expect(memberships.map(({ spaceId }) => spaceId)).toEqual(
+      expect.arrayContaining([guest.spaceId, second]),
+    );
+    expect(memberships.map(({ spaceId }) => spaceId)).not.toContain(first);
+  });
+
+  it("shows the organization a verified support account opened and lists its Space guests", async () => {
+    const owner = await person("owner");
+    const guest = await person("guest");
+    const admin = await person("support");
+    const spaceId = await sharedSpace(owner, "Shared work");
+    await call(guest.actor, "spaces/invites/accept", { token: await invite(owner, spaceId) });
+    await verifiedSupport(admin).spaces.members.list({ spaceId });
+
+    const client = verifiedSupport(admin, inSpace(admin.actor, spaceId));
+    const organizations = await client.organizations.list();
+    expect(organizations.activeOrganizationId).toBe(owner.organizationId);
+    expect(organizations.organizations).toContainEqual(
+      expect.objectContaining({
+        id: owner.organizationId,
+        defaultSpaceId: owner.spaceId,
+        spaceIds: expect.arrayContaining([spaceId]),
+      }),
+    );
+    const members = await client.organizations.members.list({
+      organizationId: owner.organizationId,
+    });
+    expect(members.members).toContainEqual(
+      expect.objectContaining({
+        userId: guest.id,
+        guest: true,
+        manageable: true,
+        roleChangeable: false,
+      }),
+    );
+  });
+
+  it("lets verified support remove an organization member and transfers their Space to the organization owner", async () => {
+    const owner = await person("owner");
+    const staff = await person("staff");
+    const admin = await person("support");
+    await system.member.create({
+      data: {
+        id: randomUUID(),
+        organizationId: owner.organizationId,
+        userId: staff.id,
+        role: "member",
+        createdAt: new Date(),
+      },
+    });
+    const spaceId = await sharedSpace(
+      { ...staff, organizationId: owner.organizationId },
+      "Their work",
+    );
+    const client = verifiedSupport(admin);
+    await expect(
+      client.organizations.members.remove({
+        organizationId: owner.organizationId,
+        userId: staff.id,
+      }),
+    ).resolves.toEqual({ ok: true });
+    await expect(
+      system.member.findUnique({
+        where: {
+          organizationId_userId: { organizationId: owner.organizationId, userId: staff.id },
+        },
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      system.spaceMember.findUnique({
+        where: { spaceId_userId: { spaceId, userId: owner.id } },
+      }),
+    ).resolves.toMatchObject({ role: "owner" });
+    await expect(system.user.findUnique({ where: { id: staff.id } })).resolves.not.toBeNull();
+  });
+
   it("uses an admin's Space default model only in the selected Space", async () => {
     const owner = await person("owner");
     const admin = await person("support");

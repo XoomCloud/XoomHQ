@@ -8,6 +8,10 @@ export type OrganizationRole = z.infer<typeof OrganizationRoleSchema>;
 
 export const OrganizationMemberSchema = PersonSchema.extend({
   role: OrganizationRoleSchema,
+  /** Whether the person belongs through a Space invitation. Supplied to verified support. */
+  guest: z.boolean().optional(),
+  /** Whether the account is deactivated. Supplied to verified support. */
+  deactivated: z.boolean().optional(),
   /** Whether the viewer may remove them: never the owner or themselves. */
   manageable: z.boolean(),
   /** Whether the viewer may make them an admin or a member: not while their removal is unfinished. */
@@ -39,7 +43,7 @@ export const OrganizationInvitationPreviewSchema = z.object({
 });
 export type OrganizationInvitationPreview = z.infer<typeof OrganizationInvitationPreviewSchema>;
 
-/** Every organization the signed-in user belongs to, and which one the current Space belongs to. */
+/** Organizations the signed-in user can open and which one contains the current Space. */
 export const OrganizationListSchema = z.object({
   activeOrganizationId: Id,
   organizations: z.array(

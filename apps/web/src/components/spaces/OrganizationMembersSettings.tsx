@@ -131,7 +131,7 @@ export function OrganizationMembersSettings({
               <PersonRow
                 key={member.userId}
                 person={member}
-                badge={<RoleBadge role={member.role} />}
+                badge={<RoleBadge member={member} />}
                 trailing={
                   member.manageable ? (
                     <RowMenu label={accountDisplay(member, member.email).label}>
@@ -234,12 +234,24 @@ export function OrganizationMembersSettings({
   );
 }
 
-function RoleBadge({ role }: { role: OrganizationMember["role"] }) {
-  if (role === "member") return null;
+function RoleBadge({ member }: { member: OrganizationMember }) {
+  const role = member.guest ? (
+    <Trans>External</Trans>
+  ) : member.role === "owner" ? (
+    <Trans>Owner</Trans>
+  ) : member.role === "admin" ? (
+    <Trans>Admin</Trans>
+  ) : null;
+  if (!role && !member.deactivated) return null;
   return (
-    <Badge variant="secondary">
-      {role === "owner" ? <Trans>Owner</Trans> : <Trans>Admin</Trans>}
-    </Badge>
+    <div className="flex flex-wrap gap-1">
+      {role ? <Badge variant="secondary">{role}</Badge> : null}
+      {member.deactivated ? (
+        <Badge variant="secondary">
+          <Trans>Deactivated</Trans>
+        </Badge>
+      ) : null}
+    </div>
   );
 }
 

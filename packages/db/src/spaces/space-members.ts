@@ -465,7 +465,7 @@ export async function acceptSpaceInvite(
   );
 }
 
-/** Owner only. The removed person's bots, chats and routines stay with the space. */
+/** The removed person’s shared bots, chats and routines stay in the Space. */
 export async function removeSpaceMember(
   prisma: PrismaClient,
   input: SpaceManagement & { memberUserId: string },
@@ -483,6 +483,7 @@ export async function removeSpaceMember(
     spaceId: input.spaceId,
     userId: input.memberUserId,
     removedBy: input.userId,
+    canManage: input.canManage,
   });
 }
 
@@ -609,13 +610,13 @@ async function handOwnership(
 
 /**
  * Takes someone being removed from an organization out of each of its Spaces, as a removal from
- * each Space would. A Space they own passes to its longest-standing full member, else to
- * `removedBy` while they still manage the organization, so their work stays with it. Each
- * departure's follow-up runs once it commits, so a later failure loses no earlier one.
+ * each Space would. A Space they own passes to its longest-standing full member or to an
+ * organization manager when it has no other full member. Each departure's follow-up runs
+ * once it commits, so a later failure loses no earlier one.
  */
 export async function leaveOrganizationSpaces(
   prisma: PrismaClient,
-  input: { organizationId: string; userId: string; removedBy: string },
+  input: { organizationId: string; userId: string; removedBy: string; fallbackOwnerId?: string },
   onDeparture: (departure: SpaceDeparture & { spaceId: string }) => Promise<void>,
 ): Promise<Array<SpaceDeparture & { spaceId: string }>> {
   const memberships = await prisma.spaceMember.findMany({
@@ -629,7 +630,7 @@ export async function leaveOrganizationSpaces(
       spaceId,
       userId: input.userId,
       handOver: true,
-      fallbackOwnerId: input.removedBy,
+      fallbackOwnerId: input.fallbackOwnerId ?? input.removedBy,
     }).catch((error: unknown) => {
       // Already gone from it, by leaving or another removal.
       if (error instanceof SpaceMemberNotFoundError) return null;
@@ -654,6 +655,7 @@ async function departSpace(
   prisma: PrismaClient,
   input: SpaceRef & {
     removedBy?: string;
+    canManage?: boolean;
     leaving?: boolean;
     deactivated?: boolean;
     /** A departing owner first hands the Space over, in the same transaction, so a failed
@@ -700,7 +702,9 @@ async function departSpace(
           // A removal checks the remover again under the lock: ownership may have moved since.
           if (removedBy !== undefined) {
             const remover = others.find((member) => member.userId === removedBy);
-            if (!remover || !isOwnerRole(remover.role)) throw new SpaceOwnerRequiredError();
+            if (!remover || (!input.canManage && !isOwnerRole(remover.role))) {
+              throw new SpaceOwnerRequiredError();
+            }
             if (isOwnerRole(departing.role)) throw new CannotRemoveSpaceOwnerError();
           }
           // Someone made owner since they asked to leave stays: the Space is theirs now.

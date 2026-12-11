@@ -105,7 +105,7 @@ export class OwnedOrganizationHasMembersError extends ClientError {
   }
 }
 
-/** The role shown and checked for a stored Better Auth role; guests are never listed. */
+/** The role shown and checked for a stored Better Auth role. */
 export function organizationRole(role: string): OrganizationRole {
   if (isOwnerRole(role)) return "owner";
   return role.split(",").some((value) => value.trim() === "admin") ? "admin" : "member";
@@ -143,13 +143,24 @@ async function requireManager(
   return role;
 }
 
+async function assertLiveOrganization(
+  db: Pick<PrismaClient, "organization">,
+  organizationId: string,
+) {
+  const organization = await db.organization.findFirst({
+    where: { id: organizationId, ...LIVE_ORGANIZATION },
+    select: { id: true },
+  });
+  if (!organization) throw new IsolationError();
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
 export async function listOrganizationMembers(
   prisma: PrismaClient,
-  input: { organizationId: string; userId: string },
+  input: { organizationId: string; userId: string; supportAccess?: boolean },
 ): Promise<{
   members: Array<{
     userId: string;
@@ -157,6 +168,8 @@ export async function listOrganizationMembers(
     email: string;
     image: string | null;
     role: OrganizationRole;
+    guest?: boolean;
+    deactivated?: boolean;
     manageable: boolean;
     roleChangeable: boolean;
   }>;
@@ -164,23 +177,29 @@ export async function listOrganizationMembers(
   canManage: boolean;
 }> {
   const role = await memberRole(prisma, input.organizationId, input.userId);
-  if (!role) throw new IsolationError();
-  const canManage = role !== "member";
+  if (input.supportAccess) await assertLiveOrganization(prisma, input.organizationId);
+  else if (!role) throw new IsolationError();
+  const canManage = role === "owner" || role === "admin";
+  const canRemove = canManage || input.supportAccess === true;
   const [rows, invitations] = await Promise.all([
     prisma.member.findMany({
       where: {
         organizationId: input.organizationId,
         // A guest never owns a Space, so one who does is a removal that stopped part way: they
         // stay listed until removing them again finishes it.
-        OR: [
-          { role: { not: GUEST_ROLE } },
-          { spaceMemberships: { some: { role: { contains: "owner" } } } },
-        ],
+        ...(input.supportAccess
+          ? {}
+          : {
+              OR: [
+                { role: { not: GUEST_ROLE } },
+                { spaceMemberships: { some: { role: { contains: "owner" } } } },
+              ],
+            }),
       },
       select: {
         userId: true,
         role: true,
-        user: { select: { name: true, email: true, image: true } },
+        user: { select: { name: true, email: true, image: true, deactivatedAt: true } },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
@@ -200,14 +219,20 @@ export async function listOrganizationMembers(
   const members = rows
     .map((row) => {
       const memberRole = organizationRole(row.role);
-      const manageable = canManage && memberRole !== "owner" && row.userId !== input.userId;
+      const manageable = canRemove && memberRole !== "owner" && row.userId !== input.userId;
+      const { deactivatedAt, ...person } = row.user;
       return {
         userId: row.userId,
-        ...row.user,
+        ...person,
         role: memberRole,
+        ...(input.supportAccess
+          ? {
+              guest: row.role === GUEST_ROLE,
+              deactivated: deactivatedAt !== null,
+            }
+          : {}),
         manageable,
-        // A guest listed here is a removal that stopped part way: removing again finishes it.
-        roleChangeable: manageable && row.role !== GUEST_ROLE,
+        roleChangeable: manageable && canManage && row.role !== GUEST_ROLE,
       };
     })
     .sort((a, b) => rank[a.role] - rank[b.role]);
@@ -580,11 +605,12 @@ async function cancelInvitationsBy(
  */
 export async function revokeOrganizationMember(
   prisma: PrismaClient,
-  input: { organizationId: string; userId: string; memberUserId: string },
-): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  input: { organizationId: string; userId: string; memberUserId: string; supportAccess?: boolean },
+): Promise<{ fallbackOwnerId?: string }> {
+  return prisma.$transaction(async (tx) => {
     await lockOrganizationMembers(tx, input.organizationId);
-    await requireManager(tx, input.organizationId, input.userId);
+    if (input.supportAccess) await assertLiveOrganization(tx, input.organizationId);
+    else await requireManager(tx, input.organizationId, input.userId);
     if (input.memberUserId === input.userId) throw new OrganizationAdminRequiredError();
     const target = await tx.member.findUnique({
       where: {
@@ -594,6 +620,13 @@ export async function revokeOrganizationMember(
     });
     if (!target) throw new OrganizationMemberNotFoundError();
     if (isOwnerRole(target.role)) throw new OrganizationOwnerUnchangeableError();
+    // Support may be a guest. Work that needs a new owner stays with the organization.
+    const fallbackOwner = input.supportAccess
+      ? await tx.member.findFirstOrThrow({
+          where: { organizationId: input.organizationId, role: { contains: "owner" } },
+          select: { userId: true },
+        })
+      : null;
     if (target.role !== GUEST_ROLE)
       await tx.member.update({
         where: {
@@ -619,6 +652,7 @@ export async function revokeOrganizationMember(
         },
         data: { status: "canceled" },
       });
+    return { fallbackOwnerId: fallbackOwner?.userId };
   });
 }
 
