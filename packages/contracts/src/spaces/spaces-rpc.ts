@@ -120,6 +120,15 @@ export const spacesRpc = {
   },
   /** Which account settings the bound Space overrides for the member. */
   spaceSettings: {
+    defaultModel: oc.output(
+      z.object({
+        id: Id.nullable(),
+        connections: z.array(z.object({ id: Id, label: z.string(), modelId: z.string() })),
+      }),
+    ),
+    setDefaultModel: oc
+      .input(z.object({ id: Id.nullable() }))
+      .output(z.object({ ok: z.literal(true) })),
     overrides: oc.output(z.array(SpaceSettingSchema)),
     /** Customizing copies the account's settings into the Space; ending it drops the copy. */
     setOverride: oc

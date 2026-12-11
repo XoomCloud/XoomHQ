@@ -90,6 +90,32 @@ describe("deployment user permissions", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
+  it("rejects Space invitations outside a delegated user's managed Spaces", async () => {
+    const { lead } = fixture({ role: "super", managedSpaceIds: [staff.spaceId], tiers: {} });
+    await expect(lead.spaces.invites.create({ spaceId: "space-2" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("lets the configured Owner demote an assigned Owner who has stale Space grants", async () => {
+    const { owner, updateMany } = fixture({
+      ...standard,
+      role: "owner",
+      managedSpaceIds: ["deleted-space"],
+    });
+    const user = await owner.permissions.user({ userId: staff.userId });
+    expect(user).toMatchObject({
+      owner: false,
+      canGrantOwner: true,
+      profile: { role: "owner", managedSpaceIds: [] },
+    });
+    const profile = { ...user.profile, role: "standard" } as const;
+    await owner.permissions.save({ userId: staff.userId, profile, revision: user.revision });
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ xoomhqAccessProfile: profile }) }),
+    );
+  });
+
   it("honors a row-level Admin override without granting permission to edit users", async () => {
     const { lead, updateMany } = fixture({ ...standard, tiers: { modelConnections: "admin" } });
     await lead.models.rename({ credentialId: "test", label: "Work" });

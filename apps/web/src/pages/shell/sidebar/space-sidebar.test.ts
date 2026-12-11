@@ -30,6 +30,14 @@ function space(
 }
 
 describe("sidebarGroupsForSpaces", () => {
+  it("shows and searches the owner label supplied for an admin without changing the Space name", () => {
+    const [header] = sidebarGroupsForSpaces(
+      [{ ...space("space-1", "Operations"), ownerLabel: "Sofia Jones" }],
+      "sofia",
+    );
+    expect(header).toMatchObject({ title: "Operations - Sofia Jones", spaceName: "Operations" });
+  });
+
   it("marks a Space with guests on its header, even when it is the only one", () => {
     const [header] = sidebarGroupsForSpaces(
       [{ ...space("space-1", "Clients"), hasGuests: true }],

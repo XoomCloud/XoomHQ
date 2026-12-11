@@ -76,6 +76,7 @@ export const accessRpc = {
     user: oc.input(z.object({ userId: Id })).output(
       z.object({
         owner: z.boolean(),
+        canGrantOwner: z.boolean().optional(),
         profile: AccessProfileSchema,
         spaces: z.array(z.object({ id: Id, name: z.string(), organization: z.string() })),
         revision: z.string().nullable(),

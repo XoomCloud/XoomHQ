@@ -104,8 +104,9 @@ export async function deleteSpaceWithContent(
   actor: Pick<Actor, "spaceId" | "userId">,
   spaceId: string,
   signal?: AbortSignal,
+  canManage?: boolean,
 ): Promise<{ activeSpaceId: string }> {
-  const deleteInput = { currentSpaceId: actor.spaceId, userId: actor.userId, spaceId };
+  const deleteInput = { currentSpaceId: actor.spaceId, userId: actor.userId, spaceId, canManage };
   // A caller who may not delete it takes no lease on it, and never learns whether one is held.
   await assertSpaceDeletable(deps.prisma, deleteInput);
   const context = (botId?: string): AdapterContext => ({

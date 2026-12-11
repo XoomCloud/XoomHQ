@@ -170,7 +170,7 @@ export async function memberOrganizationMainModel(
   return null;
 }
 
-/** The default applies only to full organization members with access to this Space. */
+/** A Space default takes precedence over the organization default for its full members. */
 export async function defaultOrganizationMainModel(
   prisma: PrismaClient,
   scope: { userId: string; spaceId: string },
@@ -181,7 +181,16 @@ export async function defaultOrganizationMainModel(
       prisma.organizationModelConnection.findFirst({
         where: {
           ...organizationModelConnectionIn(scope),
-          defaultFor: { some: { spaces: { some: { id: scope.spaceId } } } },
+          OR: [
+            { defaultForSpaces: { some: { id: scope.spaceId } } },
+            {
+              defaultFor: {
+                some: {
+                  spaces: { some: { id: scope.spaceId, defaultModelConnectionId: null } },
+                },
+              },
+            },
+          ],
         },
         select: { id: true, provider: true, modelId: true },
       }),

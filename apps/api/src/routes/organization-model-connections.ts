@@ -46,11 +46,15 @@ export function organizationModelConnectionRoutes({ deps, authed, codexCatalog }
               managedOrganizationId(deps.prisma, actor),
               deps.prisma.space.findUnique({
                 where: { id: actor.spaceId },
-                select: { organization: { select: { defaultModelConnectionId: true } } },
+                select: {
+                  defaultModelConnectionId: true,
+                  organization: { select: { defaultModelConnectionId: true } },
+                },
               }),
             ])
           : ([[], null, null] as const);
-        const defaultId = space?.organization.defaultModelConnectionId ?? null;
+        const defaultId =
+          space?.defaultModelConnectionId ?? space?.organization.defaultModelConnectionId ?? null;
         return {
           connections: [...connections],
           defaultId: connections.some((connection) => connection.id === defaultId)

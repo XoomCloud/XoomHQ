@@ -63,6 +63,7 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import { aiConsentStatus, allowAiConsent, declineAiConsent } from "../account/ai-consent.js";
 import { createAccessGrant, listAccessGrants, revokeAccessGrant } from "../auth/access-grants.js";
 import { requireAdmin } from "../auth/admins.js";
+import { canManageSharedSpaceSettings } from "../auth/permissions.js";
 import type { BillingService } from "../billing/billing.js";
 import {
   disconnectVoiceCredential,
@@ -148,13 +149,17 @@ export function accountRoutes(ctx: RouterContext) {
     me: authed.me.handler(async ({ context }): Promise<Me> => meDto(deps, context.actor)),
     cloudComputers: {
       size: {
-        get: authed.cloudComputers.size.get.handler(
-          async ({ context, input }) =>
-            (await deps.billing?.computerSizeSetting(context.actor, input.scope)) ?? null,
-        ),
+        get: authed.cloudComputers.size.get.handler(async ({ context: { actor }, input }) => {
+          if (!deps.billing) return null;
+          const canManage =
+            input.scope === "space" && (await canManageSharedSpaceSettings(deps, actor));
+          return deps.billing.computerSizeSetting(actor, input.scope, canManage);
+        }),
         set: authed.cloudComputers.size.set.handler(async ({ context, input }) => {
           const billing = requireBilling(deps);
-          await billing.saveComputerSizeSetting(context.actor, input.scope, input.size);
+          const canManage =
+            input.scope === "space" && (await canManageSharedSpaceSettings(deps, context.actor));
+          await billing.saveComputerSizeSetting(context.actor, input.scope, input.size, canManage);
           return { ok: true as const };
         }),
       },

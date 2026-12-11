@@ -41,6 +41,7 @@ export function organizationModelConnectionIn(scope: Scope, selectedId?: string)
                     ? {
                         OR: [
                           { organizationModelConnectionId: selectedId },
+                          { space: { defaultModelConnectionId: selectedId } },
                           { space: { organization: { defaultModelConnectionId: selectedId } } },
                         ],
                       }

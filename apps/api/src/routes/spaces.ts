@@ -1,6 +1,8 @@
 import { ORPCError } from "@orpc/server";
 import { spaceInvitationEmail } from "@rakazo/auth";
 import type { Actor, SpaceNavigation } from "@rakazo/contracts";
+import { permits } from "@rakazo/contracts";
+import { accountDisplay } from "@rakazo/core";
 import type { createGroupRepos, createRepos, PrismaClient } from "@rakazo/db";
 import {
   acceptSpaceInvite,
@@ -19,6 +21,7 @@ import {
   LIVE_ORGANIZATION,
   leaveSpace,
   listSpaceMembers,
+  lockSpaceDeletion,
   previewSpaceInvite,
   recordAuditEvent,
   removeSpaceMember,
@@ -33,6 +36,12 @@ import {
   spaceSettingOverrides,
 } from "@rakazo/db";
 import { hasChatHistory } from "../account/first-bot.js";
+import {
+  actorPermissions,
+  permissionsEnabled,
+  requirePermissionsOwner,
+} from "../auth/permissions.js";
+import { openSupportSpace } from "../auth/support-space.js";
 import { otherSpaceOfBot, otherSpaceOfGroup } from "../bots/bot-space.js";
 import { invitationRecipientKey, sendInvitationEmail } from "../email/invitation-email.js";
 import type { RouterDeps } from "../router.js";
@@ -58,15 +67,94 @@ async function asMemberOf<T>(
     where: { spaceId, userId: actor.userId, ...spaceMembershipRole(actor) },
     select: { id: true },
   });
-  if (!member) throw new SpaceNotFoundError();
+  if (!member && !(actor.supportAccess && (await openSupportSpace(prisma, actor.userId, spaceId))))
+    throw new SpaceNotFoundError();
   await assertSpaceNotPaused(prisma, spaceId);
   return runAsTenant({ spaceId, userId: actor.userId }, fn);
 }
 
 export function spacesRoutes(ctx: RouterContext) {
   const { deps, repos, groupRepos, authed } = ctx;
+  const matrixEnabled = permissionsEnabled(deps);
+  // The authenticated middleware has already checked each mutation against the named Space.
+  const memberManagement = (actor: Actor, spaceId: string) => ({
+    spaceId,
+    userId: actor.userId,
+    canManage: matrixEnabled,
+    supportAccess: actor.supportAccess,
+  });
   return {
     spaceSettings: {
+      defaultModel: authed.spaceSettings.defaultModel.handler(({ context: { actor, sessionId } }) =>
+        runAsSystem("read the Space model settings as a deployment Owner", async () => {
+          if (!sessionId) throw new ORPCError("FORBIDDEN");
+          await requirePermissionsOwner(deps, actor);
+          const space = await deps.prisma.space.findFirst({
+            where: { id: actor.spaceId, deletingAt: null, organization: LIVE_ORGANIZATION },
+            select: {
+              defaultModelConnectionId: true,
+              organization: {
+                select: {
+                  modelConnections: {
+                    select: { id: true, label: true, modelId: true },
+                    orderBy: [{ label: "asc" }, { id: "asc" }],
+                  },
+                },
+              },
+            },
+          });
+          if (!space) throw new SpaceNotFoundError();
+          return {
+            id: space.defaultModelConnectionId,
+            connections: space.organization.modelConnections,
+          };
+        }),
+      ),
+      setDefaultModel: authed.spaceSettings.setDefaultModel.handler(
+        async ({ context: { actor, sessionId }, input }) => {
+          if (!sessionId) throw new ORPCError("FORBIDDEN");
+          const organizationId = await runAsSystem(
+            "set the Space model as a deployment Owner",
+            async () => {
+              await requirePermissionsOwner(deps, actor);
+              return deps.prisma.$transaction(async (tx) => {
+                await lockSpaceDeletion(tx, actor.spaceId);
+                const space = await tx.space.findFirst({
+                  where: { id: actor.spaceId, deletingAt: null, organization: LIVE_ORGANIZATION },
+                  select: { organizationId: true },
+                });
+                if (!space) throw new SpaceNotFoundError();
+                if (
+                  input.id &&
+                  !(await tx.organizationModelConnection.findFirst({
+                    where: { id: input.id, organizationId: space.organizationId },
+                    select: { id: true },
+                  }))
+                ) {
+                  throw new ORPCError("NOT_FOUND", {
+                    message: "Organization model connection not found.",
+                  });
+                }
+                await tx.space.update({
+                  where: { id: actor.spaceId },
+                  data: { defaultModelConnectionId: input.id },
+                });
+                return space.organizationId;
+              });
+            },
+          );
+          await recordAuditEvent({
+            action: "space.model.changed",
+            actor: { type: "user", id: actor.userId },
+            spaceId: actor.spaceId,
+            organizationId,
+            target: { type: "space", id: actor.spaceId },
+            metadata: { connectionId: input.id },
+          });
+          await deps.events.publishOrganizationChange?.(organizationId);
+          return { ok: true as const };
+        },
+      ),
       overrides: authed.spaceSettings.overrides.handler(({ context }) =>
         spaceSettingOverrides(deps.prisma, context.actor),
       ),
@@ -127,6 +215,7 @@ export function spacesRoutes(ctx: RouterContext) {
             userId: context.actor.userId,
             spaceId: input.spaceId,
             name: input.name,
+            canManage: matrixEnabled,
           });
           await recordAuditEvent({
             action: "space.renamed",
@@ -150,6 +239,7 @@ export function spacesRoutes(ctx: RouterContext) {
             context.actor,
             input.spaceId,
             context.signal,
+            matrixEnabled,
           );
           if (space) {
             await recordAuditEvent({
@@ -166,18 +256,25 @@ export function spacesRoutes(ctx: RouterContext) {
       ),
       members: {
         list: authed.spaces.members.list.handler(({ context, input }) =>
-          asMemberOf(deps.prisma, context.actor, input.spaceId, () =>
-            listSpaceMembers(deps.prisma, {
-              spaceId: input.spaceId,
-              userId: context.actor.userId,
-            }),
-          ),
+          asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
+            const access = matrixEnabled
+              ? await runAsSystem("read Space invitation permissions", () =>
+                  actorPermissions(deps, context.actor),
+                )
+              : null;
+            return listSpaceMembers(deps.prisma, {
+              ...memberManagement(context.actor, input.spaceId),
+              canManage: access
+                ? access.ownerKind !== null ||
+                  permits(access.profile, input.spaceId, "spaceMembers")
+                : undefined,
+            });
+          }),
         ),
         add: authed.spaces.members.add.handler(({ context, input }) =>
           asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
             const added = await addSpaceMember(deps.prisma, {
-              spaceId: input.spaceId,
-              userId: context.actor.userId,
+              ...memberManagement(context.actor, input.spaceId),
               memberUserId: input.userId,
             });
             if (added)
@@ -193,8 +290,7 @@ export function spacesRoutes(ctx: RouterContext) {
         remove: authed.spaces.members.remove.handler(({ context, input }) =>
           asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
             const departure = await removeSpaceMember(deps.prisma, {
-              spaceId: input.spaceId,
-              userId: context.actor.userId,
+              ...memberManagement(context.actor, input.spaceId),
               memberUserId: input.userId,
             });
             await recordAuditEvent({
@@ -238,14 +334,12 @@ export function spacesRoutes(ctx: RouterContext) {
         ),
       },
       invites: {
-        // Ownership is checked inside. An email's daily limits count the security log, and its
-        // language is the invitee's, neither of which a Space's scope can see.
+        // The Space's scope cannot read the email security limits or the invitee's language.
         create: authed.spaces.invites.create.handler(({ context, input }) =>
           asMemberOf(deps.prisma, context.actor, input.spaceId, () =>
             runAsSystem("invite someone to a Space", async () => {
               const invite = await createSpaceInvite(deps.prisma, {
-                spaceId: input.spaceId,
-                userId: context.actor.userId,
+                ...memberManagement(context.actor, input.spaceId),
                 ...(input.email
                   ? {
                       email: {
@@ -300,8 +394,7 @@ export function spacesRoutes(ctx: RouterContext) {
         cancel: authed.spaces.invites.cancel.handler(({ context, input }) =>
           asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
             await cancelSpaceInvites(deps.prisma, {
-              spaceId: input.spaceId,
-              userId: context.actor.userId,
+              ...memberManagement(context.actor, input.spaceId),
             });
             await recordAuditEvent({
               action: "space.invites.cancelled",
@@ -417,6 +510,25 @@ async function memberSpaceNavigation(
         orderBy: { createdAt: "asc" },
       });
   const spaceIds = memberships.map((membership) => membership.spaceId);
+  const access = permissionsEnabled(deps) ? await actorPermissions(deps, actor) : null;
+  const admin = Boolean(access?.ownerKind);
+  const owners = admin
+    ? await deps.prisma.spaceMember.findMany({
+        where: { spaceId: { in: spaceIds }, role: { contains: "owner" } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: {
+          spaceId: true,
+          role: true,
+          member: { select: { user: { select: { name: true, email: true } } } },
+        },
+      })
+    : [];
+  const ownerLabels = new Map<string, string>();
+  for (const { spaceId, role, member } of owners) {
+    if (isOwnerRole(role) && !ownerLabels.has(spaceId)) {
+      ownerLabels.set(spaceId, accountDisplay(member.user, "").label);
+    }
+  }
   const inactiveSpaceIds = spaceIds.filter((spaceId) => spaceId !== actor.spaceId);
   const [
     currentBots,
@@ -505,6 +617,8 @@ async function memberSpaceNavigation(
       const spaceBots = botsFor(membership.spaceId);
       const spaceGroups = groupsFor(membership.spaceId);
       const owner = isOwnerRole(membership.role);
+      const canManage =
+        admin || Boolean(access && permits(access.profile, membership.spaceId, "spaceSettings"));
       return {
         id: membership.spaceId,
         name: membership.space.name,
@@ -514,11 +628,13 @@ async function memberSpaceNavigation(
         shared: (spaceMemberCounts.get(membership.spaceId) ?? 0) > 1,
         hasGuests: withGuests.has(membership.spaceId),
         botCount: botCounts.get(membership.spaceId) ?? 0,
-        canRename: owner && membership.space.deletingAt === null,
+        ownerLabel: ownerLabels.get(membership.spaceId),
+        canManageModel: admin && membership.space.deletingAt === null,
+        canRename: (access ? canManage : owner) && membership.space.deletingAt === null,
         canDelete:
-          owner &&
+          (access ? admin : owner) &&
           !membership.space.isDefault &&
-          memberships.length > 1 &&
+          (admin || memberships.length > 1) &&
           (membership.space.deletingAt === null || membership.space.deletingAt < staleClaimBefore),
         bots: spaceBots.map((bot) => ({
           id: bot.id,

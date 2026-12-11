@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { ClientError, displayName } from "@rakazo/core";
 import type { PageShareSecret } from "../artifacts/page-shares.js";
 import { deletePageShareSecrets } from "../artifacts/page-shares.js";
-import { GUEST_ROLE, isOwnerRole, ownedOrganizationId } from "../billing/billing.js";
+import {
+  GUEST_ROLE,
+  isOwnerRole,
+  LIVE_ORGANIZATION,
+  ownedOrganizationId,
+} from "../billing/billing.js";
 import { releasePendingSpacePayments } from "../billing/spending.js";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
@@ -265,6 +270,7 @@ type SpaceMemberTargetInput = {
   currentSpaceId: string;
   userId: string;
   spaceId: string;
+  canManage?: boolean;
 };
 
 /** Serialize content creation with the empty-space deletion claim. */
@@ -357,11 +363,14 @@ async function loadActorSpace(
       space: { select: { isDefault: true, deletingAt: true } },
     },
   });
-  if (!targetMembership || targetMembership.organizationId !== currentMembership.organizationId) {
+  if (
+    !targetMembership ||
+    (!input.canManage && targetMembership.organizationId !== currentMembership.organizationId)
+  ) {
     throw new SpaceNotFoundError();
   }
   return {
-    organizationId: currentMembership.organizationId,
+    organizationId: targetMembership.organizationId,
     role: targetMembership.role,
     isDefault: targetMembership.space.isDefault,
     deletingAt: targetMembership.space.deletingAt,
@@ -374,17 +383,24 @@ export async function assertSpaceDeletable(
   input: SpaceMemberTargetInput,
 ): Promise<Array<{ spaceId: string; space: { isDefault: boolean } }>> {
   const owned = await loadActorSpace(db, input);
-  if (owned.role !== "owner") throw new CannotDeleteSpaceAsNonOwnerError();
+  if (!input.canManage && owned.role !== "owner") throw new CannotDeleteSpaceAsNonOwnerError();
   if (owned.isDefault) throw new CannotDeleteDefaultSpaceError();
   const memberships = await db.spaceMember.findMany({
     where: {
       userId: input.userId,
-      organizationId: owned.organizationId,
+      ...(input.canManage
+        ? { space: { deletingAt: null, organization: LIVE_ORGANIZATION } }
+        : { organizationId: owned.organizationId }),
     },
     select: { spaceId: true, space: { select: { isDefault: true } } },
     orderBy: { createdAt: "asc" },
   });
-  if (memberships.length <= 1) throw new CannotDeleteLastSpaceError();
+  if (
+    (!input.canManage || input.spaceId === input.currentSpaceId) &&
+    !memberships.some(({ spaceId }) => spaceId !== input.spaceId)
+  ) {
+    throw new CannotDeleteLastSpaceError();
+  }
   return memberships;
 }
 
@@ -951,7 +967,8 @@ export async function renameSpaceForMember(
       async (tx) => {
         await lockSpaceDeletion(tx, input.spaceId);
         const owned = await loadActorSpace(tx, input);
-        if (owned.role !== "owner") throw new CannotRenameSpaceAsNonOwnerError();
+        if (!input.canManage && owned.role !== "owner")
+          throw new CannotRenameSpaceAsNonOwnerError();
         if (owned.deletingAt) throw new SpaceDeletionInProgressError();
         await tx.space.update({
           where: { id: input.spaceId },

@@ -143,7 +143,8 @@ function UserPermissions({ userId, canGrantOwner }: { userId: string; canGrantOw
       </p>
     );
   }
-  if (user.data.profile.role === "owner" && !canGrantOwner) {
+  const mayGrantOwner = user.data.canGrantOwner ?? canGrantOwner;
+  if (user.data.profile.role === "owner" && !mayGrantOwner) {
     return (
       <p className="text-body text-muted-foreground">
         <Trans>Only a configured Owner can change this Owner’s role.</Trans>
@@ -154,8 +155,8 @@ function UserPermissions({ userId, canGrantOwner }: { userId: string; canGrantOw
     <PermissionEditor
       key={user.data.revision ?? "new"}
       userId={userId}
-      canGrantOwner={canGrantOwner}
       {...user.data}
+      canGrantOwner={mayGrantOwner}
     />
   );
 }

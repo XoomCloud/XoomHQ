@@ -9,9 +9,11 @@ import {
   memoryProviderDescriptors,
   readAgentMemory,
 } from "@rakazo/adapters";
+import type { Actor } from "@rakazo/contracts";
 import { isDeletableMemoryDocument } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import { IsolationError } from "@rakazo/db";
+import { canManageSharedSpaceSettings } from "../auth/permissions.js";
 import {
   disconnectMemoryProvider,
   persistMemoryProviderConfig,
@@ -23,6 +25,10 @@ import type { RouterContext } from "./context.js";
 
 export function memoryRoutes(ctx: RouterContext) {
   const { deps, repos, taughtSkills, agentSkills, authed } = ctx;
+  const providerDeps = {
+    ...deps,
+    canManageSharedSpace: (actor: Actor) => canManageSharedSpaceSettings(deps, actor),
+  };
   return {
     memory: {
       list: authed.memory.list.handler(async ({ context, input }) => {
@@ -146,16 +152,16 @@ export function memoryRoutes(ctx: RouterContext) {
       ),
       providers: authed.memory.providers.handler(() => memoryProviderDescriptors()),
       connectProvider: authed.memory.connectProvider.handler(async ({ context, input }) =>
-        persistMemoryProviderConfig(deps, context.actor, input),
+        persistMemoryProviderConfig(providerDeps, context.actor, input),
       ),
       updateProvider: authed.memory.updateProvider.handler(async ({ context, input }) =>
-        updateMemoryProviderConfig(deps, context.actor, input),
+        updateMemoryProviderConfig(providerDeps, context.actor, input),
       ),
       setDefaultScope: authed.memory.setDefaultScope.handler(async ({ context, input }) =>
-        updateMemoryProviderDefaultScope(deps, context.actor, input),
+        updateMemoryProviderDefaultScope(providerDeps, context.actor, input),
       ),
       disconnectProvider: authed.memory.disconnectProvider.handler(async ({ context, input }) =>
-        disconnectMemoryProvider(deps, context.actor, input?.scope),
+        disconnectMemoryProvider(providerDeps, context.actor, input?.scope),
       ),
     },
     scratchpad: {

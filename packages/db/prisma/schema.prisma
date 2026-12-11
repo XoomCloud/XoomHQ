@@ -758,6 +758,7 @@ model OrganizationModelConnection {
   ciphertext     String
   supportsImages Boolean      @default(false)
   defaultFor     Organization[] @relation("OrganizationDefaultModel")
+  defaultForSpaces Space[]     @relation("SpaceDefaultModel")
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, createdAt])
@@ -980,6 +981,8 @@ model Space {
   deletionAttemptId           String?
   /// Set while an operator has paused the Space: nothing in it runs and its members are refused.
   pausedAt                    DateTime?
+  defaultModelConnectionId    String?
+  defaultModelConnection      OrganizationModelConnection? @relation("SpaceDefaultModel", fields: [defaultModelConnectionId], references: [id], onDelete: SetNull)
   /// The size this Space's computers start at, over their owners' own size. Null follows them.
   computerSize                String?
   memberships                 SpaceMember[]

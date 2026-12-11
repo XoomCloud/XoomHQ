@@ -79,6 +79,7 @@ export class SpaceOwnerCannotLeaveError extends ClientError {
 }
 
 type SpaceRef = { spaceId: string; userId: string };
+type SpaceManagement = SpaceRef & { canManage?: boolean; supportAccess?: boolean };
 
 /**
  * What a departure stopped. The caller cancels the runs' jobs, tears down their
@@ -107,13 +108,15 @@ export async function spaceIsShared(
 
 export async function requireSpaceOwner(
   db: Pick<PrismaClient, "spaceMember">,
-  input: SpaceRef,
+  input: SpaceManagement,
 ): Promise<void> {
   const membership = await db.spaceMember.findUnique({
     where: { spaceId_userId: { spaceId: input.spaceId, userId: input.userId } },
     select: { role: true },
   });
-  if (!membership || !isOwnerRole(membership.role)) throw new SpaceOwnerRequiredError();
+  if (!membership || (!input.canManage && !isOwnerRole(membership.role))) {
+    throw new SpaceOwnerRequiredError();
+  }
 }
 
 function hashInviteToken(token: string): string {
@@ -122,7 +125,7 @@ function hashInviteToken(token: string): string {
 
 export async function listSpaceMembers(
   prisma: PrismaClient,
-  input: SpaceRef,
+  input: SpaceManagement,
 ): Promise<{
   spaceName: string;
   members: Array<{
@@ -164,11 +167,11 @@ export async function listSpaceMembers(
       guest: row.member.role === GUEST_ROLE,
     }))
     .sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner"));
-  const canManage = isOwnerRole(self.role);
+  const canManage = input.canManage ?? isOwnerRole(self.role);
   if (!canManage) return { spaceName: self.space.name, members, canManage, openInvites: 0 };
   // Only a full member of the organization sees who else is in it: an owner whose removal is
   // still finishing is a guest already.
-  const inOrganization = self.member.role !== GUEST_ROLE;
+  const inOrganization = input.supportAccess || self.member.role !== GUEST_ROLE;
   const [openInvites, others] = await Promise.all([
     prisma.spaceInvite.count({
       where: { spaceId: input.spaceId, acceptedAt: null, expiresAt: { gt: new Date() } },
@@ -202,7 +205,7 @@ export async function listSpaceMembers(
  */
 export async function addSpaceMember(
   prisma: PrismaClient,
-  input: SpaceRef & { memberUserId: string },
+  input: SpaceManagement & { memberUserId: string },
 ): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     // Under the lock a deletion and a handover take, so the owner and the Space are current.
@@ -224,7 +227,7 @@ export async function addSpaceMember(
     `;
     const full = (userId: string) =>
       rows.some((row) => row.userId === userId && row.role !== GUEST_ROLE);
-    if (!full(input.userId)) throw new SpaceOwnerRequiredError();
+    if (!full(input.userId) && !input.supportAccess) throw new SpaceOwnerRequiredError();
     if (!full(input.memberUserId)) throw new SpaceMemberNotFoundError();
     const already = await tx.spaceMember.findUnique({
       where: { spaceId_userId: { spaceId: input.spaceId, userId: input.memberUserId } },
@@ -259,7 +262,7 @@ export async function addSpaceMember(
  */
 export async function createSpaceInvite(
   prisma: PrismaClient,
-  input: SpaceRef & {
+  input: SpaceManagement & {
     email?: {
       address: string;
       sendsEmail: boolean;
@@ -287,7 +290,7 @@ export async function createSpaceInvite(
       where: { spaceId_userId: { spaceId: input.spaceId, userId: input.userId } },
       select: { member: { select: { role: true } } },
     });
-    if (owner?.member.role === GUEST_ROLE) throw new SpaceOwnerRequiredError();
+    if (owner?.member.role === GUEST_ROLE && !input.canManage) throw new SpaceOwnerRequiredError();
     // A Space being deleted would refuse the link the moment it is opened.
     const space = await tx.space.findUnique({
       where: { id: input.spaceId },
@@ -324,7 +327,10 @@ export async function createSpaceInvite(
 }
 
 /** Every link not yet used stops working. */
-export async function cancelSpaceInvites(prisma: PrismaClient, input: SpaceRef): Promise<void> {
+export async function cancelSpaceInvites(
+  prisma: PrismaClient,
+  input: SpaceManagement,
+): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await lockSpaceDeletion(tx, input.spaceId);
     await requireSpaceOwner(tx, input);
@@ -462,7 +468,7 @@ export async function acceptSpaceInvite(
 /** Owner only. The removed person's bots, chats and routines stay with the space. */
 export async function removeSpaceMember(
   prisma: PrismaClient,
-  input: SpaceRef & { memberUserId: string },
+  input: SpaceManagement & { memberUserId: string },
 ): Promise<SpaceDeparture> {
   await requireSpaceOwner(prisma, input);
   const target = await prisma.spaceMember.findUnique({
