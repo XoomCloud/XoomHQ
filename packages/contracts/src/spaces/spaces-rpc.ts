@@ -34,6 +34,12 @@ export const spacesRpc = {
       .output(z.object({ ok: z.literal(true), activeSpaceId: Id })),
     members: {
       list: oc.input(z.object({ spaceId: Id })).output(SpaceMembersSchema),
+      addUser: oc
+        .input(z.object({ spaceId: Id, email: z.email().max(254) }))
+        .output(z.object({ ok: z.literal(true) })),
+      cancelSsoAccess: oc
+        .input(z.object({ spaceId: Id, grantId: Id }))
+        .output(z.object({ ok: z.literal(true) })),
       /** Owner only. Adds someone already in the Space's organization. */
       add: oc
         .input(z.object({ spaceId: Id, userId: Id }))
@@ -79,6 +85,12 @@ export const spacesRpc = {
       .output(z.object({ ok: z.literal(true), activeSpaceId: Id })),
     members: {
       list: oc.input(z.object({ organizationId: Id })).output(OrganizationMembersSchema),
+      addUser: oc
+        .input(z.object({ organizationId: Id, email: z.email().max(254) }))
+        .output(z.object({ ok: z.literal(true) })),
+      cancelSsoAccess: oc
+        .input(z.object({ organizationId: Id, grantId: Id }))
+        .output(z.object({ ok: z.literal(true) })),
       /** Owner and admins. The owner's role never changes. */
       setRole: oc
         .input(

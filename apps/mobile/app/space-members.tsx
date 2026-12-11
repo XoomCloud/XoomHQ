@@ -57,11 +57,19 @@ export default function SpaceMembersScreen() {
       ask:
         | { kind: "invite" | "cancel" }
         | { kind: "remove" | "add"; userId: string }
-        | { kind: "email"; email: string },
+        | { kind: "email"; email: string }
+        | { kind: "revoke"; grantId: string },
       send,
     ) => {
       if (ask.kind === "email") {
-        return send("spaces/invites/create", { spaceId, email: ask.email });
+        if (!members?.ssoAccess)
+          return send("spaces/invites/create", { spaceId, email: ask.email });
+        await send("spaces/members/addUser", { spaceId, email: ask.email });
+        return;
+      }
+      if (ask.kind === "revoke") {
+        await send("spaces/members/cancelSsoAccess", { spaceId, grantId: ask.grantId });
+        return;
       }
       if (ask.kind === "remove") {
         await send("spaces/members/remove", { spaceId, userId: ask.userId });
@@ -112,16 +120,20 @@ export default function SpaceMembersScreen() {
   const pending = change.pending || leaving.pending;
 
   function confirmRemove(member: SpaceMember, label: string) {
-    Alert.alert(t`Remove ${ph({ name: label })}?`, undefined, [
-      { text: t`Cancel`, style: "cancel" },
-      {
-        text: t`Remove`,
-        style: "destructive",
-        onPress: () => {
-          change.run({ kind: "remove", userId: member.userId });
+    Alert.alert(
+      members?.ssoAccess ? t`Delete ${ph({ name: label })}?` : t`Remove ${ph({ name: label })}?`,
+      undefined,
+      [
+        { text: t`Cancel`, style: "cancel" },
+        {
+          text: members?.ssoAccess ? t`Delete User` : t`Remove`,
+          style: "destructive",
+          onPress: () => {
+            change.run({ kind: "remove", userId: member.userId });
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   function confirmLeave() {
@@ -132,11 +144,19 @@ export default function SpaceMembersScreen() {
   }
 
   const canManage = members?.canManage === true;
+  const ssoAccess = members?.ssoAccess;
+  const canAdd = ssoAccess?.canAdd ?? canManage;
+  const canRemove = ssoAccess?.canDelete ?? members?.canRemoveMembers ?? canManage;
   const addable = members?.addable ?? [];
   const invitee = members && email !== null ? spaceInvitee(members, email) : null;
 
   function inviteByEmail() {
-    if (!invitee || email === null || pending) return;
+    if (email === null || pending) return;
+    if (ssoAccess) {
+      if (email.trim()) change.run({ kind: "email", email: email.trim() });
+      return;
+    }
+    if (!invitee) return;
     if (invitee.kind === "outside") {
       change.run({ kind: "email", email: email.trim() });
       return;
@@ -181,14 +201,14 @@ export default function SpaceMembersScreen() {
                     member.role === "owner" ? t`Owner` : member.guest ? t`External` : undefined
                   }
                   accessibilityActions={
-                    canManage && member.role !== "owner"
-                      ? [{ name: "remove", label: t`Remove` }]
+                    canRemove && member.role !== "owner"
+                      ? [{ name: "remove", label: ssoAccess ? t`Delete User` : t`Remove` }]
                       : undefined
                   }
                   onAccessibilityAction={() => confirmRemove(member, display.label)}
                 />
               );
-              return canManage && member.role !== "owner" ? (
+              return canRemove && member.role !== "owner" ? (
                 <MenuView
                   key={member.userId}
                   shouldOpenOnLongPress
@@ -196,7 +216,7 @@ export default function SpaceMembersScreen() {
                   actions={[
                     {
                       id: "remove",
-                      title: t`Remove`,
+                      title: ssoAccess ? t`Delete User` : t`Remove`,
                       image: "person.badge.minus",
                       attributes: { destructive: true },
                     },
@@ -209,7 +229,35 @@ export default function SpaceMembersScreen() {
                 row
               );
             })}
-            {canManage ? (
+            {ssoAccess?.pending.map((grant) => (
+              <SettingsRow
+                key={grant.id}
+                title={grant.email}
+                value={t`Awaiting SSO sign-in`}
+                onPress={
+                  ssoAccess.canDelete
+                    ? () =>
+                        Alert.alert(t`Delete User`, grant.email, [
+                          { text: t`Cancel`, style: "cancel" },
+                          {
+                            text: t`Delete User`,
+                            style: "destructive",
+                            onPress: () => change.run({ kind: "revoke", grantId: grant.id }),
+                          },
+                        ])
+                    : undefined
+                }
+              />
+            ))}
+            {ssoAccess && canAdd ? (
+              <SettingsRow
+                key="add-user"
+                title={t`Add User`}
+                tinted
+                disabled={pending}
+                onPress={() => setEmail("")}
+              />
+            ) : !ssoAccess && canManage ? (
               // People already in the organization come first; an email or a link is for anyone
               // else.
               <MenuView
@@ -236,7 +284,7 @@ export default function SpaceMembersScreen() {
             ) : null}
           </SettingsGroup>
         ) : null}
-        {canManage && email !== null ? (
+        {canAdd && email !== null ? (
           <SettingsGroup
             footer={
               invitee?.kind === "outside"
@@ -262,10 +310,10 @@ export default function SpaceMembersScreen() {
             />
             <SettingsRow
               key="send"
-              title={t`Invite`}
+              title={ssoAccess ? t`Add User` : t`Invite`}
               tinted
-              disabled={pending || !invitee}
-              dimmed={!invitee}
+              disabled={pending || (ssoAccess ? !email.trim() : !invitee)}
+              dimmed={ssoAccess ? !email.trim() : !invitee}
               accessibilityRole="button"
               onPress={inviteByEmail}
             />

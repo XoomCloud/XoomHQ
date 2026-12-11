@@ -469,7 +469,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     partnerProgram,
     passwordAuth: env.passwordAuth,
     breachedPasswordCheck: env.breachedPasswordCheck,
-    oidc: env.oidc,
+    ...(env.oidc ? { oidc: env.oidc, ssoAccessEnabled: true } : {}),
     social: env.social,
     secret: env.authSecret,
     baseURL: env.authUrl,

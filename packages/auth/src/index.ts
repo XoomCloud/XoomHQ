@@ -25,7 +25,9 @@ import {
 import type { PrismaClient, SecurityEventType } from "@rakazo/db";
 import {
   bootstrapUserSpace,
+  claimSsoAccessGrants,
   clearAccountIdentity,
+  hasSsoAccessGrant,
   OwnedOrganizationHasMembersError,
   recordSecurityEvent,
   runAsSystem,
@@ -113,6 +115,7 @@ export { publicSignInProviders, socialAuthFromFields } from "./social.js";
 export { welcomeEmail } from "./welcome-email.js";
 
 export interface AuthEnv {
+  ssoAccessEnabled?: boolean;
   mcpOAuthPlugins?: ReturnType<typeof mcpOAuthPlugins>;
   analytics?: ProductAnalytics;
   partnerProgram?: PartnerProgram;
@@ -452,8 +455,13 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           const policy = admission(ctx?.headers);
           const bypassAllowlist =
             supportSignIn || (providerId === "oidc" && env.oidc?.allowSignupBypass);
-          if (!policy.enabled) return { error: "REGISTRATION_CLOSED" };
-          if (!bypassAllowlist && !emailAllowed(email, policy.allowlist))
+          const approved =
+            env.ssoAccessEnabled &&
+            providerId === "oidc" &&
+            verified &&
+            (await hasSsoAccessGrant(prisma, email));
+          if (!policy.enabled && !approved) return { error: "REGISTRATION_CLOSED" };
+          if (!approved && !bypassAllowlist && !emailAllowed(email, policy.allowlist))
             return { error: "EMAIL_NOT_ALLOWED" };
           if (!verified && (builtinSocial || (!bypassAllowlist && policy.allowlist.length > 0)))
             return { error: "EMAIL_VERIFICATION_REQUIRED" };
@@ -859,6 +867,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 message: "Email verification required",
               });
             }
+            const organizationId =
+              env.ssoAccessEnabled && oidcSignIn && user.emailVerified && !supportEmail
+                ? await claimSsoAccessGrants(prisma, { userId: user.id, email: user.email })
+                : undefined;
+            if (organizationId)
+              return { data: { ...session, activeOrganizationId: organizationId } };
             // Only admitted sessions provision a workspace; never assign administration.
             const membership = await prisma.spaceMember.findFirst({ where: { userId: user.id } });
             if (!membership) {

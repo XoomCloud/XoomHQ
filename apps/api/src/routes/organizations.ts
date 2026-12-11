@@ -2,7 +2,9 @@ import { ORPCError } from "@orpc/server";
 import { organizationInvitationEmail } from "@rakazo/auth";
 import {
   acceptOrganizationInvitation,
+  addSsoAccessGrant,
   cancelOrganizationInvitation,
+  cancelSsoAccessGrant,
   createOrganizationForUser,
   createOrganizationInvitation,
   firstOrganizationSpace,
@@ -12,6 +14,7 @@ import {
   leaveOrganizationSpaces,
   listMemberOrganizations,
   listOrganizationMembers,
+  OrganizationAdminRequiredError,
   previewOrganizationInvitation,
   recordAuditEvent,
   renameOrganization,
@@ -21,6 +24,14 @@ import {
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { deleteOrganization } from "../account/account-deletion.js";
+import { canManageSharedSpaceSettings, permissionsEnabled } from "../auth/permissions.js";
+import {
+  assertSsoUserEmail,
+  requireLinkInvitationMode,
+  requireMemberRemovalOwner,
+  requireSsoAccessMode,
+  ssoMemberAccess,
+} from "../auth/sso-access.js";
 import { invitationRecipientKey, sendInvitationEmail } from "../email/invitation-email.js";
 import type { RouterDeps } from "../router.js";
 import { afterSpaceDeparture } from "../spaces/space-departure.js";
@@ -33,6 +44,21 @@ function invitationUrl(deps: RouterDeps, invitationId: string): string {
 
 export function organizationsRoutes(ctx: RouterContext) {
   const { deps, authed } = ctx;
+  async function checkSsoOrganization(
+    actor: Parameters<typeof requireMemberRemovalOwner>[1],
+    organizationId: string,
+  ) {
+    requireSsoAccessMode(deps);
+    await requireMemberRemovalOwner(deps, actor);
+    // A deployment Owner with ordinary organization membership still needs access to it.
+    const listed = await listOrganizationMembers(deps.prisma, {
+      organizationId,
+      userId: actor.userId,
+      supportAccess: actor.supportAccess,
+    });
+    if (!listed.canManage && !actor.supportAccess) throw new OrganizationAdminRequiredError();
+    return { organizationId, spaceId: null };
+  }
   return {
     organizations: {
       vault: organizationVaultRoutes(ctx),
@@ -92,9 +118,28 @@ export function organizationsRoutes(ctx: RouterContext) {
               userId: context.actor.userId,
               supportAccess: context.actor.supportAccess,
             });
+            const ssoAccess = await ssoMemberAccess(
+              deps,
+              context.actor,
+              { organizationId: input.organizationId, spaceId: null },
+              false,
+            );
+            const canRemove =
+              !permissionsEnabled(deps) ||
+              (await canManageSharedSpaceSettings(deps, context.actor));
             return {
               ...listed,
-              invitations: listed.invitations.map((invitation) => ({
+              ssoAccess:
+                ssoAccess &&
+                (listed.canManage || context.actor.supportAccess
+                  ? ssoAccess
+                  : { canAdd: false, canDelete: false, pending: [] }),
+              members: listed.members.map((member) => ({
+                ...member,
+                manageable: member.manageable && (ssoAccess?.canDelete ?? canRemove),
+                roleChangeable: member.roleChangeable && canRemove,
+              })),
+              invitations: (ssoAccess ? [] : listed.invitations).map((invitation) => ({
                 id: invitation.id,
                 email: invitation.email,
                 url: invitationUrl(deps, invitation.id),
@@ -102,6 +147,32 @@ export function organizationsRoutes(ctx: RouterContext) {
               })),
             };
           }),
+        ),
+        addUser: authed.organizations.members.addUser.handler(({ context, input }) =>
+          runAsSystem("approve a user for an organization via SSO", async () => {
+            const target = await checkSsoOrganization(context.actor, input.organizationId);
+            assertSsoUserEmail(deps, input.email);
+            await addSsoAccessGrant(deps.prisma, target, input.email);
+            await recordAuditEvent({
+              action: "organization.sso_access.added",
+              actor: { type: "user", id: context.actor.userId },
+              organizationId: target.organizationId,
+            });
+            return { ok: true as const };
+          }),
+        ),
+        cancelSsoAccess: authed.organizations.members.cancelSsoAccess.handler(
+          ({ context, input }) =>
+            runAsSystem("revoke pending organization SSO access", async () => {
+              const target = await checkSsoOrganization(context.actor, input.organizationId);
+              await cancelSsoAccessGrant(deps.prisma, target, input.grantId);
+              await recordAuditEvent({
+                action: "organization.sso_access.removed",
+                actor: { type: "user", id: context.actor.userId },
+                organizationId: target.organizationId,
+              });
+              return { ok: true as const };
+            }),
         ),
         setRole: authed.organizations.members.setRole.handler(({ context, input }) =>
           runAsSystem("change an organization member's role", async () => {
@@ -123,6 +194,7 @@ export function organizationsRoutes(ctx: RouterContext) {
         ),
         remove: authed.organizations.members.remove.handler(({ context, input }) =>
           runAsSystem("remove someone from an organization", async () => {
+            if (deps.env?.ssoAccessEnabled) await requireMemberRemovalOwner(deps, context.actor);
             const ref = {
               organizationId: input.organizationId,
               userId: context.actor.userId,
@@ -184,6 +256,7 @@ export function organizationsRoutes(ctx: RouterContext) {
       invitations: {
         create: authed.organizations.invitations.create.handler(({ context, input }) =>
           runAsSystem("invite someone to an organization", async () => {
+            requireLinkInvitationMode(deps);
             const invitation = await createOrganizationInvitation(deps.prisma, {
               organizationId: input.organizationId,
               userId: context.actor.userId,
@@ -242,6 +315,7 @@ export function organizationsRoutes(ctx: RouterContext) {
         ),
         accept: authed.organizations.invitations.accept.handler(({ context, input }) =>
           runAsSystem("join an organization by invitation", async () => {
+            requireLinkInvitationMode(deps);
             const joined = await acceptOrganizationInvitation(deps.prisma, {
               invitationId: input.invitationId,
               userId: context.actor.userId,

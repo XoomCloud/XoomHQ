@@ -513,50 +513,67 @@ export async function acceptOrganizationInvitation(
         });
         if (claimed.count !== 1) throw new OrganizationInvitationNotFoundError();
         const role = organizationRole(invitation.role ?? "member");
-        const existing = await tx.member.findUnique({
-          where: { organizationId_userId: { organizationId, userId: input.userId } },
-          select: { id: true, role: true },
+        const spaceId = await joinOrganizationMember(tx, {
+          organizationId,
+          userId: input.userId,
+          role,
         });
-        if (existing && existing.role !== GUEST_ROLE) throw new AlreadyOrganizationMemberError();
-        if (existing) {
-          // A guest in some of its Spaces becomes a full member, keeping those Spaces.
-          await tx.member.update({ where: { id: existing.id }, data: { role } });
-        } else {
-          const memberId = randomUUID();
-          await tx.member.create({
-            data: {
-              id: memberId,
-              organizationId,
-              userId: input.userId,
-              role,
-              createdAt: new Date(),
-            },
-          });
-          // A database trigger adds every new member to the default Space, which is the owner's
-          // own; a new member starts with none of anyone else's Spaces.
-          await tx.spaceMember.deleteMany({
-            where: { id: `default-space-member:${memberId}`, userId: input.userId },
-          });
-        }
-        // A guest already in as many of its Spaces as anyone may be lands in the first of them.
-        const spaces = await tx.spaceMember.findMany({
-          where: { organizationId, userId: input.userId },
-          select: { spaceId: true },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        });
-        const spaceId =
-          spaces.length >= MAX_SPACES_PER_MEMBER
-            ? spaces[0]!.spaceId
-            : await createOwnSpace(tx, {
-                organizationId,
-                userId: input.userId,
-                name: OWN_SPACE_NAME,
-              });
         return { organizationId, spaceId };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     ),
   );
+}
+
+/** A new organization member starts in a private Space of their own. */
+export async function joinOrganizationMember(
+  tx: Prisma.TransactionClient,
+  {
+    organizationId,
+    userId,
+    role,
+  }: { organizationId: string; userId: string; role: OrganizationRole },
+) {
+  const existing = await tx.member.findUnique({
+    where: { organizationId_userId: { organizationId, userId: userId } },
+    select: { id: true, role: true },
+  });
+  if (existing && existing.role !== GUEST_ROLE) throw new AlreadyOrganizationMemberError();
+  if (existing) {
+    // A guest in some of its Spaces becomes a full member, keeping those Spaces.
+    await tx.member.update({ where: { id: existing.id }, data: { role } });
+  } else {
+    const memberId = randomUUID();
+    await tx.member.create({
+      data: {
+        id: memberId,
+        organizationId,
+        userId: userId,
+        role,
+        createdAt: new Date(),
+      },
+    });
+    // A database trigger adds every new member to the default Space, which is the owner's
+    // own; a new member starts with none of anyone else's Spaces.
+    await tx.spaceMember.deleteMany({
+      where: { id: `default-space-member:${memberId}`, userId: userId },
+    });
+  }
+  // A guest already in as many of its Spaces as anyone may be lands in the first of them.
+  const spaces = await tx.spaceMember.findMany({
+    where: { organizationId, userId: userId },
+    select: { spaceId: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  const spaceId =
+    spaces.length >= MAX_SPACES_PER_MEMBER
+      ? spaces[0]!.spaceId
+      : await createOwnSpace(tx, {
+          organizationId,
+          userId: userId,
+          name: OWN_SPACE_NAME,
+        });
+  return spaceId;
 }
 
 /** Owner and admins, between admin and member. The owner's role never changes. */
@@ -643,7 +660,10 @@ export async function revokeOrganizationMember(
       where: { id: input.memberUserId },
       select: { email: true },
     });
-    if (removed)
+    if (removed) {
+      await tx.ssoAccessGrant.deleteMany({
+        where: { organizationId: input.organizationId, email: normalizeEmail(removed.email) },
+      });
       await tx.invitation.updateMany({
         where: {
           organizationId: input.organizationId,
@@ -652,6 +672,7 @@ export async function revokeOrganizationMember(
         },
         data: { status: "canceled" },
       });
+    }
     return { fallbackOwnerId: fallbackOwner?.userId };
   });
 }

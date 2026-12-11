@@ -71,13 +71,17 @@ const protectedProcedures = {
   roles: [
     "organizations/members/setRole",
     "organizations/members/remove",
+    "organizations/members/addUser",
+    "organizations/members/cancelSsoAccess",
+    "spaces/members/remove",
+    "spaces/members/cancelSsoAccess",
     "organizations/invitations/create",
     "organizations/invitations/cancel",
   ],
   spaceCreate: ["spaces/create"],
   spaceMembers: [
     "spaces/members/add",
-    "spaces/members/remove",
+    "spaces/members/addUser",
     "spaces/invites/create",
     "spaces/invites/cancel",
   ],
@@ -338,6 +342,8 @@ export function procedurePermissions(path: string, input: unknown) {
       path === "spaces/remove" ||
       path === "spaces/members/add" ||
       path === "spaces/members/remove" ||
+      path === "spaces/members/addUser" ||
+      path === "spaces/members/cancelSsoAccess" ||
       path === "spaces/invites/create" ||
       path === "spaces/invites/cancel") &&
     typeof data.spaceId === "string"

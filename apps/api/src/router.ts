@@ -174,6 +174,7 @@ export interface RouterDeps {
     publishedInboundOrigin?: string;
     navLinks?: NavLink[];
     adminEmails?: string[];
+    ssoAccessEnabled?: boolean;
     supportAdmin?: { email: string; verify: Auth["isBrokerSupportAccount"] };
     creditCodes?: Map<string, CreditCode>;
     /** Labs features this deployment turns on for every account. */
@@ -259,6 +260,7 @@ export function routerEnv(
     phoneCallRingSeconds: env.phoneCallRingSeconds,
     navLinks: env.navLinks,
     adminEmails: env.adminEmails,
+    ssoAccessEnabled: Boolean(env.oidc),
     supportAdmin:
       env.oidc?.supportIdentity && verifySupportAdmin
         ? { email: env.oidc.supportIdentity.email, verify: verifySupportAdmin }
