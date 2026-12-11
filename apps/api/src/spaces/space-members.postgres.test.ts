@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { onError } from "@orpc/server";
+import { createRouterClient, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
-import { listVaultItems } from "@rakazo/adapters";
+import { defaultOrganizationMainModel, listVaultItems } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -35,6 +35,7 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
   let prisma: PrismaClient;
   let system: PrismaClient;
   let handler: RPCHandler<Record<string, unknown>>;
+  let deps: RouterDeps;
   const syncSeats = vi.fn(async (_organizationId: string) => undefined);
   const cancelJob = vi.fn(async (_key: string) => undefined);
   const enqueueJob = vi.fn(async (_job: { name: string; payload: unknown }) => undefined);
@@ -125,7 +126,7 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
     prisma = db.prisma;
     system = asSystem(prisma);
     installAuditEventStore(prisma);
-    const deps = {
+    deps = {
       prisma,
       billing: { syncSeats },
       jobs: { cancel: cancelJob, enqueue: enqueueJob },
@@ -154,6 +155,105 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
     await system.user.deleteMany({ where: { id: { in: users } } });
     await prisma.$disconnect();
     await db.pool.end();
+  });
+
+  function verifiedSupport(admin: Person, actor = admin.actor) {
+    return createRouterClient(
+      createRouter({
+        ...deps,
+        env: {
+          ...deps.env,
+          supportAdmin: { email: admin.actor.email, verify: async (id) => id === admin.id },
+        },
+      }),
+      { context: { actor: { ...actor, supportAccess: true }, sessionId: "support-test-session" } },
+    );
+  }
+
+  it("lets verified support rename and remove a Space without the creator's membership", async () => {
+    const owner = await person("owner");
+    const admin = await person("support");
+    const spaceId = await sharedSpace(owner, "Operations");
+    const client = verifiedSupport(admin);
+    const list = await client.spaces.list();
+    expect(list.spaces).toContainEqual(
+      expect.objectContaining({
+        id: spaceId,
+        ownerLabel: "owner",
+        canRename: true,
+        canDelete: true,
+      }),
+    );
+    await expect(client.spaces.rename({ spaceId, name: "Client Operations" })).resolves.toEqual({
+      id: spaceId,
+      name: "Client Operations",
+    });
+    await expect(client.spaces.remove({ spaceId })).resolves.toEqual({
+      ok: true,
+      activeSpaceId: admin.spaceId,
+    });
+    await expect(system.space.findUnique({ where: { id: spaceId } })).resolves.toBeNull();
+  });
+
+  it("lets a delegated Space Admin invite people to a Space they did not create", async () => {
+    const owner = await person("owner");
+    const staff = await person("staff");
+    const admin = await person("support");
+    const spaceId = await sharedSpace(owner, "Operations");
+    await call(staff.actor, "spaces/invites/accept", { token: await invite(owner, spaceId) });
+    await system.user.update({
+      where: { id: staff.id },
+      data: {
+        xoomhqAccessProfile: {
+          role: "standard",
+          managedSpaceIds: [spaceId],
+          tiers: { spaceMembers: "admin" },
+        },
+      },
+    });
+    const client = createRouterClient(
+      createRouter({
+        ...deps,
+        env: {
+          ...deps.env,
+          supportAdmin: { email: admin.actor.email, verify: async (id) => id === admin.id },
+        },
+      }),
+      { context: { actor: staff.actor, sessionId: "staff-test-session" } },
+    );
+    await expect(client.spaces.members.list({ spaceId })).resolves.toMatchObject({
+      canManage: true,
+    });
+    await expect(client.spaces.invites.create({ spaceId })).resolves.toMatchObject({
+      url: expect.stringContaining("/invite/"),
+    });
+  });
+
+  it("uses an admin's Space default model only in the selected Space", async () => {
+    const owner = await person("owner");
+    const admin = await person("support");
+    const spaceId = await sharedSpace(owner, "Operations");
+    const model = await system.organizationModelConnection.create({
+      data: {
+        organizationId: owner.organizationId,
+        provider: "test-provider",
+        modelId: "test-model",
+        label: "Operations model",
+        secretId: "fixture",
+        ciphertext: "fixture",
+      },
+    });
+    const client = verifiedSupport(admin, inSpace(admin.actor, spaceId));
+    await verifiedSupport(admin).spaces.members.list({ spaceId });
+    await expect(client.spaceSettings.setDefaultModel({ id: model.id })).resolves.toEqual({
+      ok: true,
+    });
+    await expect(
+      defaultOrganizationMainModel(prisma, inSpace(owner.actor, spaceId)),
+    ).resolves.toMatchObject({
+      organizationConnectionId: model.id,
+    });
+    await expect(defaultOrganizationMainModel(prisma, owner.actor)).resolves.toBeNull();
   });
 
   it("joins a shared space through a single-use link", async () => {

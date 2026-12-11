@@ -13,8 +13,11 @@ import {
   COMPUTER_SIZE_PLAN_SELECT,
   chosenComputerSize,
   effectiveComputerSize,
+  LIVE_ORGANIZATION,
+  lockSpaceDeletion,
   publishOrganizationChange,
   runAsSystem,
+  SpaceNotFoundError,
   sandboxAllowancePlan,
   sandboxRunHoursByComputer,
 } from "@rakazo/db";
@@ -183,8 +186,9 @@ async function saveSpaceComputerSize(
   if (size && !(await planSizes(prisma, organizationId)).includes(size))
     throw new ClientError("BAD_REQUEST", "Your plan does not include this computer size");
   await prisma.$transaction(async (tx) => {
+    await lockSpaceDeletion(tx, spaceId);
     const { count } = await tx.space.updateMany({
-      where: { id: spaceId, organizationId },
+      where: { id: spaceId, organizationId, deletingAt: null },
       data: { computerSize: size },
     });
     if (count === 0) throw new ClientError("NOT_FOUND", "Space not found");
@@ -210,15 +214,28 @@ export function createComputerSizes(deps: {
 }) {
   const { prisma, realtime, sizable, organization, managedOrganization } = deps;
   const unavailable = () => new ClientError("NOT_FOUND", "Computer size settings are unavailable");
+
+  async function spaceOrganization(actor: Actor) {
+    const space = await prisma.space.findFirst({
+      where: { id: actor.spaceId, deletingAt: null, organization: LIVE_ORGANIZATION },
+      select: { organizationId: true },
+    });
+    if (!space) throw new SpaceNotFoundError();
+    return { organizationId: space.organizationId, isOwner: true };
+  }
+
   return {
     /** Null where sizes cannot be chosen, or nothing the scope covers can be sized. */
     async computerSizeSetting(
       actor: Actor,
       scope: SettingsScope,
+      canManage = false,
     ): Promise<ComputerSizeSetting | null> {
       if (!sizable()) return null;
       if (scope === "account") return readAccountComputerSize(prisma, actor.userId);
-      const { organizationId, isOwner } = await organization(actor);
+      const { organizationId, isOwner } = await (canManage
+        ? spaceOrganization(actor)
+        : organization(actor));
       return readSpaceComputerSize(prisma, organizationId, actor.spaceId, isOwner);
     },
 
@@ -226,6 +243,7 @@ export function createComputerSizes(deps: {
       actor: Actor,
       scope: SettingsScope,
       size: ComputerSize | null,
+      canManage = false,
     ): Promise<void> {
       if (!sizable()) throw unavailable();
       if (scope === "account") {
@@ -239,7 +257,9 @@ export function createComputerSizes(deps: {
         );
         return;
       }
-      const { organizationId } = await managedOrganization(actor);
+      const { organizationId } = await (canManage
+        ? spaceOrganization(actor)
+        : managedOrganization(actor));
       await saveSpaceComputerSize(prisma, organizationId, actor.spaceId, size);
       await publishOrganizationChange(prisma, realtime, organizationId);
     },

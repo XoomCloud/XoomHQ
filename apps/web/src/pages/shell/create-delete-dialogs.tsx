@@ -456,6 +456,7 @@ export function DeleteBotDialog({
 export type SettingsSpace = {
   id: string;
   name: string;
+  canManageModel?: boolean;
   canRename?: boolean;
   canDelete?: boolean;
   /** Every bot deleting the space removes, from the server. */

@@ -85,19 +85,29 @@ export function permissionsRoutes({ deps, authed }: RouterContext) {
           select: { id: true, name: true, email: true },
         }),
       ),
-      user: ownerOnly.permissions.user.handler(async ({ input: { userId } }) => {
-        const [row, spaces] = await Promise.all([loadUser(userId), memberships(userId)]);
-        return {
-          owner: configuredOwnerEmail(deps.env, row.email),
-          profile: profileFromRow(userId, row.xoomhqAccessProfile),
-          spaces: spaces.map(({ space }) => ({
-            id: space.id,
-            name: space.name,
-            organization: space.organization.name,
-          })),
-          revision: row.xoomhqAccessUpdatedAt?.toISOString() ?? null,
-        };
-      }),
+      user: ownerOnly.permissions.user.handler(
+        async ({ context: { ownerKind }, input: { userId } }) => {
+          const [row, spaces] = await Promise.all([loadUser(userId), memberships(userId)]);
+          const owner = configuredOwnerEmail(deps.env, row.email);
+          const profile = profileFromRow(userId, row.xoomhqAccessProfile);
+          return {
+            owner,
+            canGrantOwner: ownerKind === "configured",
+            profile: {
+              ...profile,
+              managedSpaceIds: profile.managedSpaceIds.filter((id) =>
+                spaces.some(({ space }) => space.id === id),
+              ),
+            },
+            spaces: spaces.map(({ space }) => ({
+              id: space.id,
+              name: space.name,
+              organization: space.organization.name,
+            })),
+            revision: row.xoomhqAccessUpdatedAt?.toISOString() ?? null,
+          };
+        },
+      ),
       save: ownerOnly.permissions.save.handler(async ({ context: { actor, ownerKind }, input }) => {
         const { userId, profile, revision } = input;
         const [row, spaces] = await Promise.all([loadUser(userId), memberships(userId)]);

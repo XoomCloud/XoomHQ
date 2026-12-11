@@ -37,6 +37,14 @@ export async function actorPermissions(deps: AccessDeps, actor: Actor) {
   return { ownerKind: null, profile: profileFromRow(actor.userId, row.xoomhqAccessProfile) };
 }
 
+export function canManageSharedSpaceSettings(deps: AccessDeps, actor: Actor) {
+  if (!permissionsEnabled(deps)) return Promise.resolve(false);
+  return runAsSystem(
+    "authorize shared Space settings management",
+    async () => (await deploymentOwnerKind(deps, actor.userId)) !== null,
+  );
+}
+
 export async function requirePermissionsOwner(deps: AccessDeps, actor: Actor) {
   const ownerKind = await deploymentOwnerKind(deps, actor.userId);
   if (!ownerKind) throw new ORPCError("FORBIDDEN");
@@ -67,7 +75,12 @@ const protectedProcedures = {
     "organizations/invitations/cancel",
   ],
   spaceCreate: ["spaces/create"],
-  spaceMembers: ["spaces/members/add", "spaces/members/remove", "spaces/invites/cancel"],
+  spaceMembers: [
+    "spaces/members/add",
+    "spaces/members/remove",
+    "spaces/invites/create",
+    "spaces/invites/cancel",
+  ],
   spaceDelete: ["spaces/remove"],
   spaceSettings: ["spaces/rename", "spaceSettings/setOverride"],
   botCreate: [
@@ -189,7 +202,6 @@ const protectedProcedures = {
     "messaging/installations/remove",
   ],
   externalAccess: [
-    "spaces/invites/create",
     "externalConversations/answer",
     "externalConversations/updatePolicy",
     "messaging/channels/respond",
@@ -323,8 +335,10 @@ export function procedurePermissions(path: string, input: unknown) {
   // These calls name a Space other than the one bound to the session.
   const explicitSpace =
     (path === "spaces/rename" ||
+      path === "spaces/remove" ||
       path === "spaces/members/add" ||
       path === "spaces/members/remove" ||
+      path === "spaces/invites/create" ||
       path === "spaces/invites/cancel") &&
     typeof data.spaceId === "string"
       ? data.spaceId

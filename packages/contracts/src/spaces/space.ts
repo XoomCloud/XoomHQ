@@ -52,7 +52,10 @@ export const SpaceSchema = z.object({
   isDefault: z.boolean(),
   /** True when the space has any bot or group, including archived. */
   hasContent: z.boolean(),
-  /** True only when the current member owns the space and may rename it. */
+  /** The Space owner's display name, included for deployment Owners. */
+  ownerLabel: z.string().optional(),
+  canManageModel: z.boolean().optional(),
+  /** True when the requester may rename the Space. */
   canRename: z.boolean().optional(),
   /** True only when the current member may delete this non-default space. */
   canDelete: z.boolean().optional(),

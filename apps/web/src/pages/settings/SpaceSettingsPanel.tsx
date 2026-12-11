@@ -1,11 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Button, Input } from "@rakazo/ui-web";
+import { Button, Input, OptionSelect } from "@rakazo/ui-web";
+import { useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/settings/SettingsRows";
 import { SpaceMembersSettings } from "../../components/spaces/SpaceMembersSettings";
-import { useSave } from "../../lib/query/query";
+import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
+import { errorText } from "../../lib/query/user-error";
 import type { SettingsSpace } from "../shell/create-delete-dialogs";
 import { DeleteSpaceDialog } from "../shell/create-delete-dialogs";
 import { SpaceSettingOverrides } from "./SpaceSettingOverrides";
@@ -48,7 +50,8 @@ export function SpaceSettingsPanel({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [overridesBusy, setOverridesBusy] = useState(false);
   // A rename in flight holds the dialog open, so a failure is shown instead of lost on leaving.
-  const busy = pending || overridesBusy;
+  const [modelBusy, setModelBusy] = useState(false);
+  const busy = pending || overridesBusy || modelBusy;
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
@@ -101,6 +104,7 @@ export function SpaceSettingsPanel({
         </SettingsGroup>
       ) : null}
       <SpaceMembersSettings space={space} onLeft={onLeft} />
+      {space.canManageModel ? <SpaceDefaultModel onBusyChange={setModelBusy} /> : null}
       <SpaceSettingOverrides
         hideUntilCustomized={lone}
         onUpgrade={onUpgrade}
@@ -127,5 +131,56 @@ export function SpaceSettingsPanel({
         />
       ) : null}
     </div>
+  );
+}
+
+function SpaceDefaultModel({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const modelQuery = queries.spaceSettings.defaultModel.queryOptions();
+  const model = useQuery(modelQuery);
+  const saveModel = useSave({
+    save: (id: string | null, client) => client.spaceSettings.setDefaultModel({ id }),
+    stale: [
+      modelQuery.queryKey,
+      queries.models.organizationConnections.available.queryOptions().queryKey,
+    ],
+    failed: t`Could not change the Space model`,
+  });
+  const modelId = useId();
+  useEffect(() => {
+    onBusyChange(saveModel.pending);
+    return () => onBusyChange(false);
+  }, [onBusyChange, saveModel.pending]);
+
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        label={<Trans>Space default model</Trans>}
+        labelFor={modelId}
+        description={
+          model.error ? (
+            errorText(model.error, t`Could not load Space models`)
+          ) : (
+            <Trans>Applies when a bot or member follows the shared default.</Trans>
+          )
+        }
+        control={
+          <OptionSelect
+            id={modelId}
+            value={model.data?.id ?? "organization-default"}
+            onValueChange={(id) => saveModel.run(id === "organization-default" ? null : id)}
+            options={[
+              { value: "organization-default", label: t`Use organization default` },
+              ...(model.data?.connections.map(({ id, label, modelId }) => ({
+                value: id,
+                label: label === modelId ? label : `${label} (${modelId})`,
+              })) ?? []),
+            ]}
+            disabled={!model.data || saveModel.pending}
+          />
+        }
+      />
+    </SettingsGroup>
   );
 }

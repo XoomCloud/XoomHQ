@@ -12,6 +12,7 @@ type SidebarChat = {
 type SidebarSpace<TBot extends SidebarChat, TGroup extends SidebarChat> = {
   id: string;
   name: string;
+  ownerLabel?: string;
   canRename?: boolean;
   canDelete?: boolean;
   shared?: boolean;
@@ -38,15 +39,17 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
   now = Date.now(),
 ) {
   const needle = query.toLowerCase();
-  const showSpaceNames = spaces.length > 1;
+  const showSpaceNames = spaces.length > 1 || spaces.some((space) => space.ownerLabel);
   // Search still finds a snoozed chat; the list itself leaves it out until it wakes.
   const listed = (chat: SidebarChat) =>
     needle
       ? `${chat.name} ${chat.preview ?? ""}`.toLowerCase().includes(needle)
       : !chatSnoozed(chat, now);
   const groups = spaces.flatMap((space) => {
-    const visibleBots = space.bots.filter(listed);
-    const visibleGroups = space.groups.filter(listed);
+    const name = space.ownerLabel ? `${space.name} - ${space.ownerLabel}` : space.name;
+    const matchingSpace = needle && name.toLowerCase().includes(needle);
+    const visibleBots = space.bots.filter((bot) => matchingSpace || listed(bot));
+    const visibleGroups = space.groups.filter((group) => matchingSpace || listed(group));
     const grouped = groupBotsForSidebar(
       [
         ...visibleBots.map((chat) => ({ kind: "bot" as const, chat })),
@@ -96,7 +99,7 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
       const title = untitledTiles
         ? null
         : showSpaceNames || (index === firstHeader && !group.title)
-          ? space.name
+          ? name
           : group.title;
       return {
         ...group,
@@ -118,14 +121,14 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
     });
     if (sections.length > 0) return sections;
     // Keep empty spaces selectable; chat clicks are the only switch control.
-    if (needle && (space.bots.length > 0 || space.groups.length > 0)) return [];
+    if (needle && !matchingSpace && (space.bots.length > 0 || space.groups.length > 0)) return [];
     // Saved sections stay listed under the placeholder so they can still be
     // renamed or deleted after their last chat leaves.
     const emptySections = needle
       ? []
       : space.botSections.map((section) => ({
           key: showSpaceNames ? `space:${space.id}:section:${section.id}` : `section:${section.id}`,
-          title: showSpaceNames ? space.name : section.name,
+          title: showSpaceNames ? name : section.name,
           subtitle: showSpaceNames ? section.name : undefined,
           bots: [] as (typeof sections)[number]["bots"],
           tiles: false,
@@ -146,7 +149,7 @@ export function sidebarGroupsForSpaces<TBot extends SidebarChat, TGroup extends 
     return [
       {
         key: showSpaceNames ? `space:${space.id}:empty` : `space:${space.id}:actions`,
-        title: space.name,
+        title: name,
         subtitle: undefined,
         bots: [],
         tiles: false,

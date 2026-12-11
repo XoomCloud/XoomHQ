@@ -26,6 +26,7 @@ import { getLogger } from "@rakazo/logging";
 export interface MemoryProviderConfigDeps {
   prisma: PrismaClient;
   env?: { mcpAllowPrivateEndpoint?: boolean };
+  canManageSharedSpace?: (actor: Actor) => Promise<boolean>;
   secrets: Pick<SecretStore, "put" | "load" | "delete">;
   /** Test seam: override DNS/trust classification without probing. */
   classifySettings?: (
@@ -57,8 +58,10 @@ async function memoryConfigCopy(
     }))
       ? "space"
       : "account");
-  // A Space's provider holds what every member's bots remember there, so its owner decides it.
-  if (scope === "space" && write) await requireSpaceOwner(deps.prisma, actor);
+  if (scope === "space" && write) {
+    const canManage = await deps.canManageSharedSpace?.(actor);
+    await requireSpaceOwner(deps.prisma, { ...actor, canManage });
+  }
   return scope;
 }
 
