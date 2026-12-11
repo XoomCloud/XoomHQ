@@ -31,7 +31,8 @@ type Change =
   | { kind: "invite"; email: string }
   | { kind: "role"; member: OrganizationMember; role: "admin" | "member" }
   | { kind: "remove"; member: OrganizationMember }
-  | { kind: "cancel"; invitation: OrganizationInvitation };
+  | { kind: "cancel"; invitation: OrganizationInvitation }
+  | { kind: "revoke"; grantId: string };
 
 /** Everyone in the organization; its owner and admins also invite, change roles and remove. */
 export default function OrganizationMembersScreen() {
@@ -54,9 +55,17 @@ export default function OrganizationMembersScreen() {
     target: ACCOUNT_SETTINGS,
     save: async (ask: Change, send) => {
       if (ask.kind === "invite") {
-        return send("organizations/invitations/create", { organizationId, email: ask.email });
+        if (!members?.ssoAccess)
+          return send("organizations/invitations/create", { organizationId, email: ask.email });
+        await send("organizations/members/addUser", { organizationId, email: ask.email });
+        return;
       }
-      if (ask.kind === "cancel") {
+      if (ask.kind === "revoke") {
+        await send("organizations/members/cancelSsoAccess", {
+          organizationId,
+          grantId: ask.grantId,
+        });
+      } else if (ask.kind === "cancel") {
         await send("organizations/invitations/cancel", {
           organizationId,
           invitationId: ask.invitation.id,
@@ -75,8 +84,9 @@ export default function OrganizationMembersScreen() {
     },
     stale: [read.queryKey],
     onSaved: async (sent, ask) => {
-      if (ask.kind !== "invite" || !sent) return;
+      if (ask.kind !== "invite") return;
       setEmail("");
+      if (!sent) return;
       // Without an email from this server, the link goes to them by hand.
       if (!sent.emailed) await shareLink(sent.url);
     },
@@ -109,14 +119,15 @@ export default function OrganizationMembersScreen() {
     Alert.alert(t`Remove ${ph({ name: label })}?`, t`Spaces only they use pass to you.`, [
       { text: t`Cancel`, style: "cancel" },
       {
-        text: t`Remove`,
+        text: members?.ssoAccess ? t`Delete User` : t`Remove`,
         style: "destructive",
         onPress: () => change.run({ kind: "remove", member }),
       },
     ]);
   }
 
-  const canManage = members?.canManage === true;
+  const ssoAccess = members?.ssoAccess;
+  const canAdd = ssoAccess?.canAdd ?? members?.canManage === true;
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -126,7 +137,7 @@ export default function OrganizationMembersScreen() {
     >
       {loadError ? <LoadFailure message={loadError} onRetry={() => void query.refetch()} /> : null}
       {!members && !loadError ? <ActivityIndicator color={native.secondaryLabel} /> : null}
-      {canManage ? (
+      {canAdd ? (
         <SettingsGroup>
           <SettingsInputRow
             key="email"
@@ -145,7 +156,7 @@ export default function OrganizationMembersScreen() {
           />
           <SettingsRow
             key="invite"
-            title={t`Invite`}
+            title={ssoAccess ? t`Add User` : t`Invite`}
             tinted
             leading={
               <NativeSymbol
@@ -193,7 +204,7 @@ export default function OrganizationMembersScreen() {
                     : []),
                   {
                     id: "remove",
-                    title: t`Remove`,
+                    title: ssoAccess ? t`Delete User` : t`Remove`,
                     image: "person.badge.minus" as const,
                     attributes: { destructive: true },
                   },
@@ -209,7 +220,7 @@ export default function OrganizationMembersScreen() {
                   value={member.role === "admin" ? t`Admin` : undefined}
                   accessibilityActions={[
                     ...(member.roleChangeable ? [{ name: "role", label: roleTitle }] : []),
-                    { name: "remove", label: t`Remove` },
+                    { name: "remove", label: ssoAccess ? t`Delete User` : t`Remove` },
                   ]}
                   onAccessibilityAction={({ nativeEvent }) => {
                     if (nativeEvent.actionName === "remove") confirmRemove(member, display.label);
@@ -219,6 +230,26 @@ export default function OrganizationMembersScreen() {
               </MenuView>
             );
           })}
+          {ssoAccess?.pending.map((grant) => (
+            <SettingsRow
+              key={grant.id}
+              title={grant.email}
+              value={t`Awaiting SSO sign-in`}
+              onPress={
+                ssoAccess.canDelete
+                  ? () =>
+                      Alert.alert(t`Delete User`, grant.email, [
+                        { text: t`Cancel`, style: "cancel" },
+                        {
+                          text: t`Delete User`,
+                          style: "destructive",
+                          onPress: () => change.run({ kind: "revoke", grantId: grant.id }),
+                        },
+                      ])
+                  : undefined
+              }
+            />
+          ))}
           {members.invitations.map((invitation) => (
             <MenuView
               key={invitation.id}

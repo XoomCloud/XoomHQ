@@ -421,43 +421,15 @@ export async function acceptSpaceInvite(
         if (claimed.count !== 1 || !space || space.deletingAt) throw new SpaceInviteNotFoundError();
         if (space.pausedAt) throw new SpacePausedError();
 
-        const organizationId = invite.space.organizationId;
-        const existing = await tx.member.findUnique({
-          where: { organizationId_userId: { organizationId, userId: input.userId } },
-          select: { id: true },
-        });
-        if (!existing) {
-          const memberId = randomUUID();
-          await tx.member.create({
-            data: {
-              id: memberId,
-              organizationId,
-              userId: input.userId,
-              role: GUEST_ROLE,
-              createdAt: now,
-            },
-          });
-          // A database trigger adds every new organization member to its default
-          // Space. An invite opens one Space only, so undo that for any other.
-          if (!invite.space.isDefault) {
-            await tx.spaceMember.deleteMany({
-              where: { id: `default-space-member:${memberId}`, userId: input.userId },
-            });
-          }
-        }
-        await tx.spaceMember.upsert({
-          where: { spaceId_userId: { spaceId: invite.spaceId, userId: input.userId } },
-          create: {
-            id: randomUUID(),
-            spaceId: invite.spaceId,
-            organizationId,
-            userId: input.userId,
-            role: "member",
-            createdAt: now,
+        await joinSpaceMember(
+          tx,
+          {
+            id: invite.spaceId,
+            organizationId: invite.space.organizationId,
+            isDefault: invite.space.isDefault,
           },
-          // An invite into the default Space finds the trigger's row, which copied the org role.
-          update: { role: "member" },
-        });
+          input.userId,
+        );
         return { ...result, joined: true };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -465,7 +437,53 @@ export async function acceptSpaceInvite(
   );
 }
 
-/** Owner only. The removed person's bots, chats and routines stay with the space. */
+/** Adds this Space alone when the person does not already belong to the organization. */
+export async function joinSpaceMember(
+  tx: Prisma.TransactionClient,
+  space: { id: string; organizationId: string; isDefault: boolean },
+  userId: string,
+) {
+  const { organizationId } = space;
+  const now = new Date();
+  const existing = await tx.member.findUnique({
+    where: { organizationId_userId: { organizationId, userId: userId } },
+    select: { id: true },
+  });
+  if (!existing) {
+    const memberId = randomUUID();
+    await tx.member.create({
+      data: {
+        id: memberId,
+        organizationId,
+        userId: userId,
+        role: GUEST_ROLE,
+        createdAt: now,
+      },
+    });
+    // A database trigger adds every new organization member to its default
+    // Space. An invite opens one Space only, so undo that for any other.
+    if (!space.isDefault) {
+      await tx.spaceMember.deleteMany({
+        where: { id: `default-space-member:${memberId}`, userId: userId },
+      });
+    }
+  }
+  await tx.spaceMember.upsert({
+    where: { spaceId_userId: { spaceId: space.id, userId: userId } },
+    create: {
+      id: randomUUID(),
+      spaceId: space.id,
+      organizationId,
+      userId: userId,
+      role: "member",
+      createdAt: now,
+    },
+    // An invite into the default Space finds the trigger's row, which copied the org role.
+    update: {},
+  });
+}
+
+/** The removed person’s shared bots, chats and routines stay in the Space. */
 export async function removeSpaceMember(
   prisma: PrismaClient,
   input: SpaceManagement & { memberUserId: string },
@@ -483,6 +501,7 @@ export async function removeSpaceMember(
     spaceId: input.spaceId,
     userId: input.memberUserId,
     removedBy: input.userId,
+    canManage: input.canManage,
   });
 }
 
@@ -609,13 +628,13 @@ async function handOwnership(
 
 /**
  * Takes someone being removed from an organization out of each of its Spaces, as a removal from
- * each Space would. A Space they own passes to its longest-standing full member, else to
- * `removedBy` while they still manage the organization, so their work stays with it. Each
- * departure's follow-up runs once it commits, so a later failure loses no earlier one.
+ * each Space would. A Space they own passes to its longest-standing full member or to an
+ * organization manager when it has no other full member. Each departure's follow-up runs
+ * once it commits, so a later failure loses no earlier one.
  */
 export async function leaveOrganizationSpaces(
   prisma: PrismaClient,
-  input: { organizationId: string; userId: string; removedBy: string },
+  input: { organizationId: string; userId: string; removedBy: string; fallbackOwnerId?: string },
   onDeparture: (departure: SpaceDeparture & { spaceId: string }) => Promise<void>,
 ): Promise<Array<SpaceDeparture & { spaceId: string }>> {
   const memberships = await prisma.spaceMember.findMany({
@@ -629,7 +648,7 @@ export async function leaveOrganizationSpaces(
       spaceId,
       userId: input.userId,
       handOver: true,
-      fallbackOwnerId: input.removedBy,
+      fallbackOwnerId: input.fallbackOwnerId ?? input.removedBy,
     }).catch((error: unknown) => {
       // Already gone from it, by leaving or another removal.
       if (error instanceof SpaceMemberNotFoundError) return null;
@@ -654,6 +673,7 @@ async function departSpace(
   prisma: PrismaClient,
   input: SpaceRef & {
     removedBy?: string;
+    canManage?: boolean;
     leaving?: boolean;
     deactivated?: boolean;
     /** A departing owner first hands the Space over, in the same transaction, so a failed
@@ -700,8 +720,19 @@ async function departSpace(
           // A removal checks the remover again under the lock: ownership may have moved since.
           if (removedBy !== undefined) {
             const remover = others.find((member) => member.userId === removedBy);
-            if (!remover || !isOwnerRole(remover.role)) throw new SpaceOwnerRequiredError();
+            if (!remover || (!input.canManage && !isOwnerRole(remover.role))) {
+              throw new SpaceOwnerRequiredError();
+            }
             if (isOwnerRole(departing.role)) throw new CannotRemoveSpaceOwnerError();
+            const removed = await tx.user.findUnique({
+              where: { id: userId },
+              select: { email: true },
+            });
+            if (removed) {
+              await tx.ssoAccessGrant.deleteMany({
+                where: { spaceId, email: normalizeEmail(removed.email) },
+              });
+            }
           }
           // Someone made owner since they asked to leave stays: the Space is theirs now.
           if (leaving && isOwnerRole(departing.role)) throw new SpaceOwnerCannotLeaveError();

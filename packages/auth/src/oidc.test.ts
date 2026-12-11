@@ -1,7 +1,7 @@
 import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { EXACT_SIGN_IN_CALLBACK_URL } from "@rakazo/contracts";
 import type * as Db from "@rakazo/db";
-import { recordSecurityEvent } from "@rakazo/db";
+import { claimSsoAccessGrants, hasSsoAccessGrant, recordSecurityEvent } from "@rakazo/db";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Auth, AuthEnv } from "./index.js";
@@ -14,6 +14,8 @@ vi.mock("better-auth/adapters/prisma", () => ({ prismaAdapter: () => memoryAdapt
 vi.mock("@rakazo/db", async (original) => ({
   ...(await original<typeof Db>()),
   bootstrapUserSpace: vi.fn(),
+  hasSsoAccessGrant: vi.fn(async () => false),
+  claimSsoAccessGrants: vi.fn(async () => undefined),
   recordSecurityEvent: vi.fn(),
 }));
 
@@ -234,6 +236,41 @@ async function start(
 async function signIn(claims?: Record<string, unknown>) {
   return request(await start(claims));
 }
+
+describe("SSO member approvals", () => {
+  beforeEach(() => {
+    vi.mocked(hasSsoAccessGrant).mockReset();
+    vi.mocked(claimSsoAccessGrants).mockReset();
+  });
+
+  it("admits a verified approved email and opens the granted organization", async () => {
+    setup({ ssoAccessEnabled: true, signupsEnabled: "false" }, false);
+    vi.mocked(hasSsoAccessGrant).mockImplementation(
+      async (_prisma, email) => email === "sso@example.test",
+    );
+    vi.mocked(claimSsoAccessGrants).mockResolvedValue("approved-organization");
+    const response = await signIn();
+    expect(response.headers.get("location")).toBe(`${origin}/app`);
+    expect(rows("session")[0]).toMatchObject({ activeOrganizationId: "approved-organization" });
+    expect(claimSsoAccessGrants).toHaveBeenCalledWith(expect.anything(), {
+      userId: rows("user")[0]?.id,
+      email: "sso@example.test",
+    });
+  });
+
+  it("rejects an unverified provider email even when the address is approved", async () => {
+    setup({ ssoAccessEnabled: true, signupsEnabled: "false" }, false);
+    vi.mocked(hasSsoAccessGrant).mockResolvedValue(true);
+    const response = await signIn({
+      sub: "subject-1",
+      email: "sso@example.test",
+      email_verified: false,
+    });
+    expect(response.headers.get("location")).toContain("error=");
+    expect(rows("session")).toHaveLength(0);
+    expect(claimSsoAccessGrants).not.toHaveBeenCalled();
+  });
+});
 
 describe("broker support identity", () => {
   const email = "support@example.test";

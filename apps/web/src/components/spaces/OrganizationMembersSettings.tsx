@@ -33,7 +33,8 @@ import { PersonRow } from "./PersonRow";
 type Change =
   | { kind: "role"; member: OrganizationMember; role: "admin" | "member" }
   | { kind: "remove"; member: OrganizationMember }
-  | { kind: "cancel"; invitation: OrganizationInvitation };
+  | { kind: "cancel"; invitation: OrganizationInvitation }
+  | { kind: "cancelAccess"; grantId: string };
 
 /** Everyone in the organization; its owner and admins also invite, change roles and remove. */
 export function OrganizationMembersSettings({
@@ -54,11 +55,16 @@ export function OrganizationMembersSettings({
   const { manualLink, copyLink, dismissManualLink } = useCopyInviteLink();
 
   const invite = useSave({
-    save: (address: string, rpc) =>
-      rpc.organizations.invitations.create({ organizationId, email: address }),
+    save: async (address: string, rpc) => {
+      if (!query.data?.ssoAccess)
+        return rpc.organizations.invitations.create({ organizationId, email: address });
+      await rpc.organizations.members.addUser({ organizationId, email: address });
+      return null;
+    },
     stale,
     onSaved: async (sent) => {
       setEmail("");
+      if (!sent) return;
       if (sent.emailed) toast(t`Invitation sent`);
       else await copyLink(sent.url);
     },
@@ -70,6 +76,8 @@ export function OrganizationMembersSettings({
           organizationId,
           invitationId: ask.invitation.id,
         });
+      } else if (ask.kind === "cancelAccess") {
+        await rpc.organizations.members.cancelSsoAccess({ organizationId, grantId: ask.grantId });
       } else if (ask.kind === "remove") {
         await rpc.organizations.members.remove({ organizationId, userId: ask.member.userId });
       } else {
@@ -85,13 +93,14 @@ export function OrganizationMembersSettings({
   });
 
   const members: OrganizationMembers | undefined = query.data;
-  const canManage = members?.canManage === true;
+  const ssoAccess = members?.ssoAccess;
+  const canAdd = ssoAccess?.canAdd ?? members?.canManage === true;
   const removingName = removing ? accountDisplay(removing, removing.email).label : "";
 
   return (
     <div className="space-y-6" data-testid="organization-members">
       <SettingsPageHeader title={t`Members`} onBack={onBack} />
-      {canManage ? (
+      {canAdd ? (
         <form
           className="flex gap-2"
           onSubmit={(event) => {
@@ -115,13 +124,13 @@ export function OrganizationMembersSettings({
             }}
           />
           <Button type="submit" size="lg" disabled={invite.pending || !email.trim()}>
-            <Trans>Invite</Trans>
+            {ssoAccess ? <Trans>Add User</Trans> : <Trans>Invite</Trans>}
           </Button>
         </form>
       ) : null}
       {invite.error ? (
         <p role="alert" className="-mt-4 text-body-sm text-destructive">
-          {errorText(invite.error, t`Could not invite`)}
+          {errorText(invite.error, ssoAccess ? t`Could not add user` : t`Could not invite`)}
         </p>
       ) : null}
       <SettingsGroup>
@@ -131,7 +140,7 @@ export function OrganizationMembersSettings({
               <PersonRow
                 key={member.userId}
                 person={member}
-                badge={<RoleBadge role={member.role} />}
+                badge={<RoleBadge member={member} />}
                 trailing={
                   member.manageable ? (
                     <RowMenu label={accountDisplay(member, member.email).label}>
@@ -163,7 +172,31 @@ export function OrganizationMembersSettings({
                           setRemoving(member);
                         }}
                       >
-                        <Trans>Remove</Trans>
+                        {ssoAccess ? <Trans>Delete User</Trans> : <Trans>Remove</Trans>}
+                      </DropdownMenuItem>
+                    </RowMenu>
+                  ) : null
+                }
+              />
+            ))}
+            {ssoAccess?.pending.map((grant) => (
+              <PersonRow
+                key={grant.id}
+                person={{ name: "", email: grant.email, image: null }}
+                badge={
+                  <Badge variant="outline">
+                    <Trans>Awaiting SSO sign-in</Trans>
+                  </Badge>
+                }
+                trailing={
+                  ssoAccess.canDelete ? (
+                    <RowMenu label={grant.email}>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={change.pending}
+                        onClick={() => change.run({ kind: "cancelAccess", grantId: grant.id })}
+                      >
+                        <Trans>Delete User</Trans>
                       </DropdownMenuItem>
                     </RowMenu>
                   ) : null
@@ -215,11 +248,17 @@ export function OrganizationMembersSettings({
         <ConfirmDialog
           onCancel={() => setRemoving(null)}
           title={<Trans>Remove {removingName}?</Trans>}
-          description={<Trans>Spaces only they use pass to you.</Trans>}
+          description={
+            ssoAccess ? (
+              <Trans>They will lose access to this organization and its Spaces.</Trans>
+            ) : (
+              <Trans>Spaces only they use pass to you.</Trans>
+            )
+          }
           error={change.error ? errorText(change.error, t`Could not remove member`) : null}
           busy={change.pending}
           onConfirm={() => change.run({ kind: "remove", member: removing })}
-          confirmLabel={<Trans>Remove</Trans>}
+          confirmLabel={ssoAccess ? <Trans>Delete User</Trans> : <Trans>Remove</Trans>}
         />
       ) : null}
       <CopyTextFallback
@@ -234,12 +273,24 @@ export function OrganizationMembersSettings({
   );
 }
 
-function RoleBadge({ role }: { role: OrganizationMember["role"] }) {
-  if (role === "member") return null;
+function RoleBadge({ member }: { member: OrganizationMember }) {
+  const role = member.guest ? (
+    <Trans>External</Trans>
+  ) : member.role === "owner" ? (
+    <Trans>Owner</Trans>
+  ) : member.role === "admin" ? (
+    <Trans>Admin</Trans>
+  ) : null;
+  if (!role && !member.deactivated) return null;
   return (
-    <Badge variant="secondary">
-      {role === "owner" ? <Trans>Owner</Trans> : <Trans>Admin</Trans>}
-    </Badge>
+    <div className="flex flex-wrap gap-1">
+      {role ? <Badge variant="secondary">{role}</Badge> : null}
+      {member.deactivated ? (
+        <Badge variant="secondary">
+          <Trans>Deactivated</Trans>
+        </Badge>
+      ) : null}
+    </div>
   );
 }
 

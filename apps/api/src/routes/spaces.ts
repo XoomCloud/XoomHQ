@@ -8,8 +8,10 @@ import {
   acceptSpaceInvite,
   accountPreferencesChangesScope,
   addSpaceMember,
+  addSsoAccessGrant,
   assertSpaceNotPaused,
   cancelSpaceInvites,
+  cancelSsoAccessGrant,
   createExternalConversationRepos,
   createSpaceForMember,
   createSpaceInvite,
@@ -26,6 +28,7 @@ import {
   recordAuditEvent,
   removeSpaceMember,
   renameSpaceForMember,
+  requireSpaceOwner,
   runAsSystem,
   runAsTenant,
   SPACE_DELETION_CLAIM_TIMEOUT_MS,
@@ -41,6 +44,13 @@ import {
   permissionsEnabled,
   requirePermissionsOwner,
 } from "../auth/permissions.js";
+import {
+  assertSsoUserEmail,
+  requireLinkInvitationMode,
+  requireMemberRemovalOwner,
+  requireSsoAccessMode,
+  ssoMemberAccess,
+} from "../auth/sso-access.js";
 import { openSupportSpace } from "../auth/support-space.js";
 import { otherSpaceOfBot, otherSpaceOfGroup } from "../bots/bot-space.js";
 import { invitationRecipientKey, sendInvitationEmail } from "../email/invitation-email.js";
@@ -83,6 +93,13 @@ export function spacesRoutes(ctx: RouterContext) {
     canManage: matrixEnabled,
     supportAccess: actor.supportAccess,
   });
+  async function spaceAccessTarget(spaceId: string) {
+    const { organizationId } = await deps.prisma.space.findUniqueOrThrow({
+      where: { id: spaceId },
+      select: { organizationId: true },
+    });
+    return { organizationId, spaceId };
+  }
   return {
     spaceSettings: {
       defaultModel: authed.spaceSettings.defaultModel.handler(({ context: { actor, sessionId } }) =>
@@ -262,13 +279,59 @@ export function spacesRoutes(ctx: RouterContext) {
                   actorPermissions(deps, context.actor),
                 )
               : null;
-            return listSpaceMembers(deps.prisma, {
+            const listed = await listSpaceMembers(deps.prisma, {
               ...memberManagement(context.actor, input.spaceId),
               canManage: access
                 ? access.ownerKind !== null ||
                   permits(access.profile, input.spaceId, "spaceMembers")
                 : undefined,
             });
+            const ssoAccess = deps.env?.ssoAccessEnabled
+              ? await ssoMemberAccess(
+                  deps,
+                  context.actor,
+                  await spaceAccessTarget(input.spaceId),
+                  listed.canManage,
+                )
+              : undefined;
+            return {
+              ...listed,
+              openInvites: ssoAccess ? 0 : listed.openInvites,
+              canRemoveMembers: access ? access.ownerKind !== null : undefined,
+              ssoAccess,
+            };
+          }),
+        ),
+        addUser: authed.spaces.members.addUser.handler(({ context, input }) =>
+          asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
+            requireSsoAccessMode(deps);
+            assertSsoUserEmail(deps, input.email);
+            await requireSpaceOwner(deps.prisma, memberManagement(context.actor, input.spaceId));
+            const target = await spaceAccessTarget(input.spaceId);
+            await addSsoAccessGrant(deps.prisma, target, input.email);
+            await recordAuditEvent({
+              action: "space.sso_access.added",
+              actor: { type: "user", id: context.actor.userId },
+              spaceId: input.spaceId,
+            });
+            return { ok: true as const };
+          }),
+        ),
+        cancelSsoAccess: authed.spaces.members.cancelSsoAccess.handler(({ context, input }) =>
+          asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
+            requireSsoAccessMode(deps);
+            await requireMemberRemovalOwner(deps, context.actor);
+            await cancelSsoAccessGrant(
+              deps.prisma,
+              await spaceAccessTarget(input.spaceId),
+              input.grantId,
+            );
+            await recordAuditEvent({
+              action: "space.sso_access.removed",
+              actor: { type: "user", id: context.actor.userId },
+              spaceId: input.spaceId,
+            });
+            return { ok: true as const };
           }),
         ),
         add: authed.spaces.members.add.handler(({ context, input }) =>
@@ -289,6 +352,7 @@ export function spacesRoutes(ctx: RouterContext) {
         ),
         remove: authed.spaces.members.remove.handler(({ context, input }) =>
           asMemberOf(deps.prisma, context.actor, input.spaceId, async () => {
+            if (deps.env?.ssoAccessEnabled) await requireMemberRemovalOwner(deps, context.actor);
             const departure = await removeSpaceMember(deps.prisma, {
               ...memberManagement(context.actor, input.spaceId),
               memberUserId: input.userId,
@@ -338,6 +402,7 @@ export function spacesRoutes(ctx: RouterContext) {
         create: authed.spaces.invites.create.handler(({ context, input }) =>
           asMemberOf(deps.prisma, context.actor, input.spaceId, () =>
             runAsSystem("invite someone to a Space", async () => {
+              requireLinkInvitationMode(deps);
               const invite = await createSpaceInvite(deps.prisma, {
                 ...memberManagement(context.actor, input.spaceId),
                 ...(input.email
@@ -378,6 +443,7 @@ export function spacesRoutes(ctx: RouterContext) {
           }),
         ),
         accept: authed.spaces.invites.accept.handler(async ({ context, input }) => {
+          requireLinkInvitationMode(deps);
           const accepted = await acceptSpaceInvite(deps.prisma, {
             token: input.token,
             userId: context.actor.userId,

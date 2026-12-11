@@ -4,6 +4,7 @@ import { MemoryScopeSchema } from "../bots/bot-memory.js";
 import { Id } from "../ids.js";
 import { ExternalConversationSchema } from "../threads/external-conversations.js";
 import { GroupSchema } from "./groups.js";
+import { SsoMemberAccessSchema } from "./organization.js";
 import { PersonSchema } from "./person.js";
 
 /**
@@ -82,6 +83,8 @@ export const SpaceMemberSchema = PersonSchema.extend({
 export type SpaceMember = z.infer<typeof SpaceMemberSchema>;
 
 export const SpaceMembersSchema = z.object({
+  ssoAccess: SsoMemberAccessSchema.optional(),
+  canRemoveMembers: z.boolean().optional(),
   spaceName: z.string(),
   members: z.array(SpaceMemberSchema),
   /** True when the current member owns the space and may invite or remove people. */

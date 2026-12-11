@@ -745,6 +745,7 @@ model Organization {
   agentSkills AgentSkill[]
   capabilityInstalls CapabilityInstall[]
 
+  ssoAccessGrants SsoAccessGrant[]
 }
 
 model OrganizationModelConnection {
@@ -1042,6 +1043,7 @@ model Space {
   @@map("spaces")
   messagingInstallations MessagingInstallation[]
   messagingInstallSessions MessagingInstallSession[]
+  ssoAccessGrants SsoAccessGrant[]
 }
 
 /// A space's data encryption key, wrapped by a master key. There is no foreign key:
@@ -1119,6 +1121,22 @@ model SpaceInvite {
 
   @@index([spaceId, createdAt])
   @@map("space_invites")
+}
+
+/// An exact email authorized to join one organization or Space via verified SSO.
+model SsoAccessGrant {
+  id             String       @id @default(cuid())
+  email          String
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  spaceId        String?
+  space          Space?       @relation(fields: [spaceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([email, organizationId, spaceId])
+  @@index([email])
+  @@index([organizationId, spaceId])
+  @@map("sso_access_grants")
 }
 
 model DeploymentSettings {

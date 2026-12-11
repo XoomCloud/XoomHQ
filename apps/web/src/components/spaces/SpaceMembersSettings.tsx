@@ -44,6 +44,7 @@ export function SpaceMembersSettings({
     spaceQueries(userId, spaceId).spaces.members.list.queryOptions({ input: { spaceId } });
   const query = useQuery(membersQuery(space.id));
   const members = query.data ?? null;
+  const ssoAccess = members?.ssoAccess;
   /** A save re-reads the list of the Space it was made for, whichever is on screen by then. */
   const stale = (ask: { spaceId: string }) => [membersQuery(ask.spaceId).queryKey];
   const { manualLink: inviteUrl, copyLink, dismissManualLink } = useCopyInviteLink();
@@ -93,18 +94,28 @@ export function SpaceMembersSettings({
     stale,
   });
   const emailing = useSave({
-    save: (ask: { spaceId: string; email: string }, client) =>
-      requests.track("creating", () => client.spaces.invites.create(ask)),
+    save: async (ask: { spaceId: string; email: string }, client) => {
+      if (!ssoAccess) return requests.track("creating", () => client.spaces.invites.create(ask));
+      await client.spaces.members.addUser(ask);
+      return null;
+    },
     stale,
     onSaved: async (sent, ask) => {
       if (ask.spaceId !== shownSpace.current) return;
       setEmail(null);
+      if (!sent) return;
       if (sent.emailed) toast(t`Invitation sent`);
       else await copyLink(sent.url);
     },
   });
   // Local saves stay pending through the refresh. The shared counts also cover requests
   // that started before this screen mounted.
+  const revoke = useSave({
+    save: (ask: { spaceId: string; grantId: string }, client) =>
+      client.spaces.members.cancelSsoAccess(ask),
+    stale,
+    failed: t`Could not delete user`,
+  });
   const cancelRunning = cancelling.pending || requests.cancelling > 0;
   const inviteCreating = linking.pending || emailing.pending || requests.creating > 0;
   /** The error line shows one failure: starting an action forgets the earlier ones. */
@@ -128,7 +139,7 @@ export function SpaceMembersSettings({
         : addingError
           ? errorText(addingError, t`Could not add member`)
           : emailingError
-            ? errorText(emailingError, t`Could not invite`)
+            ? errorText(emailingError, ssoAccess ? t`Could not add user` : t`Could not invite`)
             : null) ?? loadError;
   const confirmError = confirming.error
     ? errorText(
@@ -140,7 +151,12 @@ export function SpaceMembersSettings({
   const organizationName = members?.organizationName ?? "";
 
   function inviteByEmail() {
-    if (!invitee || email === null) return;
+    if (email === null) return;
+    if (ssoAccess) {
+      if (email.trim()) emailing.run({ spaceId: space.id, email: email.trim() });
+      return;
+    }
+    if (!invitee) return;
     if (invitee.kind === "outside") {
       if (cancelRunning) return;
       forgetFailures();
@@ -170,16 +186,22 @@ export function SpaceMembersSettings({
     setConfirm(next);
   }
   const canManage = members?.canManage === true;
+  const canAdd = ssoAccess?.canAdd ?? canManage;
+  const canRemove = ssoAccess?.canDelete ?? members?.canRemoveMembers ?? canManage;
   const memberName =
     confirm?.kind === "remove" ? accountDisplay(confirm.member, confirm.member.email).label : "";
   const addable = members?.addable ?? [];
   const inviteLabel = (
     <>
       <UserPlus />
-      <Trans>Invite</Trans>
+      {ssoAccess ? <Trans>Add User</Trans> : <Trans>Invite</Trans>}
     </>
   );
-  const action = !members ? null : canManage ? (
+  const action = !members ? null : ssoAccess && canAdd ? (
+    <Button variant="ghost" size="sm" onClick={() => setEmail("")}>
+      {inviteLabel}
+    </Button>
+  ) : canManage && !ssoAccess ? (
     <div className="flex items-center gap-1">
       {/* People already in the organization come first; an email or a link is for anyone else. */}
       <DropdownMenu>
@@ -250,10 +272,34 @@ export function SpaceMembersSettings({
               <MemberRow
                 key={member.userId}
                 member={member}
+                sso={Boolean(ssoAccess)}
                 onRemove={
-                  canManage && member.role !== "owner"
+                  canRemove && member.role !== "owner"
                     ? () => openConfirm({ kind: "remove", member, spaceId: space.id })
                     : undefined
+                }
+              />
+            ))}
+            {ssoAccess?.pending.map((grant) => (
+              <PersonRow
+                key={grant.id}
+                person={{ name: "", email: grant.email, image: null }}
+                badge={
+                  <Badge variant="outline">
+                    <Trans>Awaiting SSO sign-in</Trans>
+                  </Badge>
+                }
+                trailing={
+                  ssoAccess.canDelete ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={revoke.pending}
+                      onClick={() => revoke.run({ spaceId: space.id, grantId: grant.id })}
+                    >
+                      <Trans>Delete User</Trans>
+                    </Button>
+                  ) : null
                 }
               />
             ))}
@@ -264,7 +310,7 @@ export function SpaceMembersSettings({
           </p>
         )}
       </SettingsGroup>
-      {canManage && email !== null ? (
+      {canAdd && email !== null ? (
         <form
           className="space-y-1.5"
           onSubmit={(event) => {
@@ -291,12 +337,12 @@ export function SpaceMembersSettings({
             <Button
               type="submit"
               size="lg"
-              disabled={emailing.pending || cancelRunning || !invitee}
+              disabled={emailing.pending || cancelRunning || (ssoAccess ? !email.trim() : !invitee)}
             >
-              <Trans>Invite</Trans>
+              {ssoAccess ? <Trans>Add User</Trans> : <Trans>Invite</Trans>}
             </Button>
           </div>
-          {invitee?.kind === "outside" ? (
+          {!ssoAccess && invitee?.kind === "outside" ? (
             <p className="px-1 text-body-sm text-muted-foreground">
               <Trans>Not in {organizationName}. They'll only see this Space.</Trans>
             </p>
@@ -304,7 +350,7 @@ export function SpaceMembersSettings({
         </form>
       ) : null}
       {members && error ? <p className="px-1 text-body-sm text-destructive">{error}</p> : null}
-      {canManage && inviteUrl ? (
+      {!ssoAccess && canManage && inviteUrl ? (
         <InputGroup>
           <InputGroupInput
             readOnly
@@ -336,14 +382,32 @@ export function SpaceMembersSettings({
           error={confirmError}
           busy={confirming.pending}
           onConfirm={() => confirming.run(confirm)}
-          confirmLabel={confirm.kind === "remove" ? <Trans>Remove</Trans> : <Trans>Leave</Trans>}
+          confirmLabel={
+            confirm.kind === "remove" ? (
+              ssoAccess ? (
+                <Trans>Delete User</Trans>
+              ) : (
+                <Trans>Remove</Trans>
+              )
+            ) : (
+              <Trans>Leave</Trans>
+            )
+          }
         />
       ) : null}
     </div>
   );
 }
 
-function MemberRow({ member, onRemove }: { member: SpaceMember; onRemove?: () => void }) {
+function MemberRow({
+  member,
+  onRemove,
+  sso,
+}: {
+  member: SpaceMember;
+  onRemove?: () => void;
+  sso: boolean;
+}) {
   const { t } = useLingui();
   const name = accountDisplay(member, member.email).label;
   return (
@@ -374,7 +438,7 @@ function MemberRow({ member, onRemove }: { member: SpaceMember; onRemove?: () =>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto min-w-36">
               <DropdownMenuItem variant="destructive" onClick={onRemove}>
-                <Trans>Remove</Trans>
+                {sso ? <Trans>Delete User</Trans> : <Trans>Remove</Trans>}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

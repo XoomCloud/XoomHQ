@@ -76,24 +76,36 @@ export async function createOrganizationForUser(
 }
 
 /**
- * Every organization the user is a member of; only those they own can be managed. One they are
- * only a guest in stays out: its Spaces shared with them show with their own, and so does their
- * untouched sign-up organization once they belong to another, unless they are in it now.
+ * Organizations the member can switch to. Verified support can open every live organization.
+ * For other users, guest Spaces appear alongside the active organization and an untouched
+ * sign-up organization stays hidden unless it is active.
  */
 export async function listMemberOrganizations(
   prisma: PrismaClient,
-  actor: Pick<Actor, "userId" | "spaceId">,
+  actor: Pick<Actor, "userId" | "spaceId" | "supportAccess">,
 ): Promise<OrganizationList> {
   const [activeOrganizationId, hidden, listed, memberships, unread] = await Promise.all([
-    homeOrganizationId(prisma, actor),
-    hiddenPersonalOrganizationId(prisma, actor.userId),
+    actor.supportAccess
+      ? prisma.space
+          .findUniqueOrThrow({
+            where: { id: actor.spaceId },
+            select: { organizationId: true },
+          })
+          .then((space) => space.organizationId)
+      : homeOrganizationId(prisma, actor),
+    actor.supportAccess ? null : hiddenPersonalOrganizationId(prisma, actor.userId),
     prisma.organization.findMany({
-      where: { members: { some: { userId: actor.userId, role: { not: GUEST_ROLE } } }, ...LIVE },
+      where: actor.supportAccess
+        ? LIVE
+        : { members: { some: { userId: actor.userId, role: { not: GUEST_ROLE } } }, ...LIVE },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: {
         id: true,
         name: true,
-        spaces: { where: { isDefault: true }, select: { id: true }, take: 1 },
+        spaces: {
+          where: actor.supportAccess ? { deletingAt: null } : { isDefault: true },
+          select: { id: true, isDefault: true },
+        },
         members: { where: { userId: actor.userId }, select: { role: true }, take: 1 },
       },
     }),
@@ -124,31 +136,34 @@ export async function listMemberOrganizations(
   return {
     activeOrganizationId,
     organizations: organizations.map((organization) => {
-      const defaultSpaceId = organization.spaces[0]!.id;
+      const defaultSpaceId = organization.spaces.find((space) => space.isDefault)!.id;
       const own = memberships.filter((membership) => membership.organizationId === organization.id);
       const role = organizationRole(organization.members[0]?.role ?? "member");
       return {
         id: organization.id,
         name: organization.name,
         // Another member's default Space is not theirs: they land in their own.
-        defaultSpaceId:
-          own.find((membership) => membership.spaceId === defaultSpaceId)?.spaceId ??
-          own.find((membership) => isOwnerRole(membership.role))?.spaceId ??
-          own[0]?.spaceId ??
-          defaultSpaceId,
+        defaultSpaceId: actor.supportAccess
+          ? defaultSpaceId
+          : (own.find((membership) => membership.spaceId === defaultSpaceId)?.spaceId ??
+            own.find((membership) => isOwnerRole(membership.role))?.spaceId ??
+            own[0]?.spaceId ??
+            defaultSpaceId),
         canManage: role === "owner",
         role,
         memberCount: memberCount.get(organization.id) ?? 0,
         hasUnread: unread.has(organization.id),
         // Spaces shared with them as a guest show beside the active organization's, as in the
         // sidebar.
-        spaceIds: memberships
-          .filter((membership) =>
-            membership.member.role === GUEST_ROLE
-              ? organization.id === activeOrganizationId
-              : membership.organizationId === organization.id,
-          )
-          .map((membership) => membership.spaceId),
+        spaceIds: actor.supportAccess
+          ? organization.spaces.map((space) => space.id)
+          : memberships
+              .filter((membership) =>
+                membership.member.role === GUEST_ROLE
+                  ? organization.id === activeOrganizationId
+                  : membership.organizationId === organization.id,
+              )
+              .map((membership) => membership.spaceId),
       };
     }),
   };
