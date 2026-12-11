@@ -13,12 +13,13 @@ import { errorDetails } from "../../lib/query/user-error";
 import { ModelRoleSettings } from "../model-settings/ModelRoleSettings";
 import { MemoryProviderSettings } from "../settings/MemorySettingsOverlay";
 import { SupportAppSettings } from "./support-app-settings";
+import { SupportModelConnection } from "./support-model-connection";
 import { SupportVoiceSettings } from "./support-voice-settings";
 
 const areas = ["models", "approvals", "memory", "voice", "apps"] as const;
 type Area = (typeof areas)[number];
 
-export function SupportUserSettings({ userId }: { userId: string }) {
+export function SupportUserSettings({ userId, userLabel }: { userId: string; userLabel: string }) {
   const queries = useSpaceQueries();
   const user = useQuery(queries.permissions.user.queryOptions({ input: { userId } }));
   const { t } = useLingui();
@@ -90,6 +91,9 @@ export function SupportUserSettings({ userId }: { userId: string }) {
         ) : null}
       </FieldGroup>
       <SupportSettingsRpcProvider userId={userId} spaceId={space.id}>
+        {area === "models" && scope === "account" ? (
+          <SupportModelConnection key={space.id} userLabel={userLabel} />
+        ) : null}
         <SupportSettingsArea
           key={`${space.id}:${scope}:${area}`}
           userId={userId}

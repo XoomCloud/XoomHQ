@@ -136,7 +136,11 @@ function UserPicker({
       ) : null}
       {selected ? (
         editingSettings && canManageUserSettings ? (
-          <SupportUserSettings key={selected.value} userId={selected.value} />
+          <SupportUserSettings
+            key={selected.value}
+            userId={selected.value}
+            userLabel={selected.label}
+          />
         ) : (
           <UserPermissions
             key={selected.value}

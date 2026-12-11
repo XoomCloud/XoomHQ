@@ -68,7 +68,7 @@ test("an Owner edits a user's role, managed Space and individual permission", as
   await captureScreenshot(page, testInfo, "user-permissions");
 });
 
-test("support edits the selected user's account approvals from the settings editor", async ({
+test("support connects a subscription and edits the selected user's account approvals", async ({
   page,
 }, testInfo) => {
   const email = `support-settings-${Date.now()}@rakazo.test`;
@@ -105,10 +105,47 @@ test("support edits the selected user's account approvals from the settings edit
     }),
   );
   let saved: unknown;
+  let subscription: unknown;
+  let finished = false;
   await page.route("**/rpc/supportSettings/execute", (route) => {
     const payload = route.request().postDataJSON().json;
     const { procedure } = payload;
     if (procedure === "autoReview/set") saved = payload;
+    if (procedure === "models/list")
+      return route.fulfill({
+        json: {
+          json: [
+            {
+              provider: "example",
+              providerName: "Example",
+              subscriptionName: "Example subscription",
+              id: "example-model",
+              label: "Example model",
+              billing: "subscription",
+              signIn: "device-code",
+            },
+          ],
+        },
+      });
+    if (procedure === "models/beginOAuth") {
+      subscription = payload;
+      return route.fulfill({
+        json: {
+          json: {
+            mode: "device-code",
+            loginId: "example-attempt",
+            userCode: "ABCD-1234",
+            provider: "example",
+            verificationUri: "https://example.test/activate",
+            expiresInSeconds: 600,
+          },
+        },
+      });
+    }
+    if (procedure === "models/completeOAuth")
+      return route.fulfill({ json: { json: { status: finished ? "ready" : "pending" } } });
+    if (procedure === "models/finishOAuth")
+      return route.fulfill({ json: { json: { id: "example-connection" } } });
     const output =
       procedure === "autoReview/get" || procedure === "autoReview/set"
         ? {
@@ -130,6 +167,22 @@ test("support edits the selected user's account approvals from the settings edit
   await page.getByRole("option", { name: "Example Staff (staff@example.test)" }).click();
   await page.getByRole("button", { name: "Edit user settings" }).click();
   const settings = page.getByTestId("support-user-settings");
+  await settings.getByRole("button", { name: "Connect a subscription" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect a subscription" });
+  await dialog.getByRole("combobox", { name: "Provider" }).click();
+  await page.getByRole("option", { name: "Example subscription" }).click();
+  await dialog.getByRole("button", { name: "Start sign-in" }).click();
+  await expect(dialog.getByText("ABCD-1234")).toBeVisible();
+  expect(subscription).toMatchObject({
+    userId: "staff",
+    spaceId: "operations",
+    procedure: "models/beginOAuth",
+    input: { provider: "example", codePage: true },
+  });
+  await captureScreenshot(page, testInfo, "support-connect-subscription");
+  finished = true;
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+
   await settings.getByRole("combobox", { name: "Settings", exact: true }).click();
   await page.getByRole("option", { name: "Approvals", exact: true }).click();
   const response = page.waitForResponse(

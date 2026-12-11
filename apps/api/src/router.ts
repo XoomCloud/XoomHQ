@@ -177,6 +177,7 @@ export interface RouterDeps {
     adminEmails?: string[];
     ssoAccessEnabled?: boolean;
     supportAdmin?: { email: string; verify: Auth["isBrokerSupportAccount"] };
+    supportModelSignInKey?: string;
     creditCodes?: Map<string, CreditCode>;
     /** Labs features this deployment turns on for every account. */
     deploymentLabs?: LabFeature[];
@@ -280,6 +281,9 @@ export function routerEnv(
     webOrigin: env.webOrigin,
     privacyPolicyUrl: env.privacyPolicyUrl,
     screenProxySecret: env.screenProxySecret,
+    supportModelSignInKey: createHmac("sha256", env.authSecret)
+      .update("support-model-sign-in")
+      .digest("hex"),
     invitationRecipientKey: createHmac("sha256", env.authSecret)
       .update("organization-invitation-recipient")
       .digest("hex"),

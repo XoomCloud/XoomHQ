@@ -17,6 +17,7 @@ import {
   onDesktopOAuthCallback,
 } from "../platform/desktop";
 import { useSpaceRpc } from "../query/space-rpc";
+import { useSupportSettingsRpc } from "../query/support-settings-rpc";
 import { errorText } from "../query/user-error";
 import { waitForModelOAuth } from "./model-auth";
 
@@ -44,6 +45,7 @@ export function useModelOAuthSignIn(options: {
   onClearError?: () => void;
 }) {
   const rpc = useSpaceRpc();
+  const supportSignIn = Boolean(useSupportSettingsRpc());
   const { onFinished, onError, onClearError } = options;
   const [oauth, setOauth] = useState<ModelOAuthBegin | null>(null);
   const [pasteCode, setPasteCode] = useState("");
@@ -67,7 +69,7 @@ export function useModelOAuthSignIn(options: {
     loginId: string | null = oauthLoginIdRef.current,
   ) {
     const key = `${loginId}:${step}`;
-    if (!loginId || reportedStepsRef.current.has(key)) return;
+    if (supportSignIn || !loginId || reportedStepsRef.current.has(key)) return;
     reportedStepsRef.current.add(key);
     void rpc.analytics.modelSignInStep({ loginId, step }).catch(() => undefined);
   }
@@ -177,7 +179,7 @@ export function useModelOAuthSignIn(options: {
           label: begin.label,
           // A desktop that opens the browser itself receives the loopback redirect; anywhere
           // else the person opens the page from a link, so it shows a code to paste.
-          codePage: !desktopBridge()?.oauth.open,
+          codePage: supportSignIn || !desktopBridge()?.oauth.open,
           surface: analyticsSurface(),
         },
         { signal: controller.signal },
@@ -188,7 +190,7 @@ export function useModelOAuthSignIn(options: {
       setOauth(started);
       // Only desktop opens the page here; a browser blocks a tab opened after this await,
       // so there the card's link opens it from the user's own click.
-      if (started.mode === "auth-url") {
+      if (started.mode === "auth-url" && !supportSignIn) {
         // Subscribe before the popup exists: a provider that is already
         // authorized can redirect before React commits the state above.
         releaseOAuthCapture();
