@@ -371,7 +371,7 @@
       remove.textContent = t("Delete");
       remove.setAttribute("aria-labelledby", `${remove.id} ${button.id}`);
       remove.addEventListener("click", async () => {
-        const forgotten = await connect(
+        const forgotten = await runSetupAction(
           async () => ({ ok: await bridge.forgetServer(address) }),
           "",
         );
