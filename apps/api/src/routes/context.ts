@@ -115,6 +115,8 @@ export function createRouterContext(deps: RouterDeps) {
     sessionId?: string;
     browserSessionCookie?: string;
     nativeSessionId?: string;
+    /** Set only by the internal support settings dispatcher for one validated operation. */
+    supportSettingsProcedure?: string;
     signal?: AbortSignal;
     /** Re-runs the request's auth so a long-lived stream notices sign-out and revocation. */
     stillAuthorized?: () => Promise<boolean>;
@@ -637,17 +639,25 @@ export function createRouterContext(deps: RouterDeps) {
     const actor = context.actor;
     if (!actor) throw new ORPCError("UNAUTHORIZED");
     // Listing their Spaces stays open, so a member can switch out of a paused one.
-    if (path.join(".") !== "spaces.list" && path[0] !== "permissions") {
+    if (
+      path.join(".") !== "spaces.list" &&
+      path[0] !== "permissions" &&
+      path[0] !== "supportSettings"
+    ) {
       await assertSpaceNotPaused(deps.prisma, actor.spaceId);
     }
     return asTenant(actor, () => next({ context: { ...context, actor } }));
   });
 
   const authed = os.use(signedIn).use(async ({ context, next, path }, input) => {
-    const { permissions, spaceId } = procedurePermissions(path.join("/"), input);
-    await assertPermissions(deps, context.actor, permissions, spaceId);
+    const procedurePath = path.join("/");
+    const delegated = context.supportSettingsProcedure === procedurePath;
+    if (!delegated) {
+      const { permissions, spaceId } = procedurePermissions(procedurePath, input);
+      await assertPermissions(deps, context.actor, permissions, spaceId);
+    }
     const result = await next();
-    const event = procedureSecurityEvent(path, input, context.actor, result.output);
+    const event = !delegated && procedureSecurityEvent(path, input, context.actor, result.output);
     if (event) await recordSecurityEvent(event);
     const rosterChange = rosterChangeFor(path, context.actor, input, result.output);
     if (rosterChange) void deps.events?.publishRosterChange?.(rosterChange);

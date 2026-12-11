@@ -47,6 +47,7 @@ import { computerProviderRegistry, computerSignInClient } from "@rakazo/adapters
 import type { Auth } from "@rakazo/auth";
 import type { LabFeature, ModelCredential, NavLink } from "@rakazo/contracts";
 import type { BoardEvents, PrismaClient, ThreadEvents } from "@rakazo/db";
+import { supportSettingsRoutes } from "./auth/support-settings.js";
 import type { BillingService } from "./billing/billing.js";
 import type { CreditCode } from "./billing/credit-codes.js";
 import { apiKeysRoutes } from "./bot-access/api-key-routes.js";
@@ -214,7 +215,7 @@ export function createRouter(deps: RouterDeps) {
   const ctx = createRouterContext(deps);
   const { os } = ctx;
 
-  return os.router({
+  const routes = {
     ...accountRoutes(ctx),
     ...permissionsRoutes(ctx),
     ...apiKeysRoutes(ctx),
@@ -243,7 +244,8 @@ export function createRouter(deps: RouterDeps) {
     ...paymentWalletRoutes(ctx),
     ...spendingLimitRoutes(ctx),
     ...credentialProviderRoutes(ctx),
-  });
+  };
+  return os.router({ ...routes, ...supportSettingsRoutes(ctx, routes) });
 }
 
 /** What the procedures read from the deployment's settings. */

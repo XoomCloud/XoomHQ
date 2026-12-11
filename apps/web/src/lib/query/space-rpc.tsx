@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 import type { RpcClient } from "./rpc";
 import { createSpaceRpc, rpc, rpcForSpace } from "./rpc";
+import { useSupportSettingsRpc } from "./support-settings-rpc";
 
 type SpaceRpc = { client: RpcClient; spaceId: string | null | undefined };
 
@@ -28,10 +29,14 @@ export function SpaceRpcProvider({
 
 /** The rpc client for the space these settings act on. */
 export function useSpaceRpc(): RpcClient {
-  return useContext(SpaceRpcContext).client;
+  const scope = useContext(SpaceRpcContext);
+  const support = useSupportSettingsRpc();
+  return support?.client ?? scope.client;
 }
 
 /** The bound space, or undefined when components follow the selected space. */
 export function useBoundSpaceId(): string | null | undefined {
-  return useContext(SpaceRpcContext).spaceId;
+  const scope = useContext(SpaceRpcContext);
+  const support = useSupportSettingsRpc();
+  return support?.spaceId ?? scope.spaceId;
 }

@@ -5,10 +5,11 @@ import { isRetryableError, retryDelayMs } from "@rakazo/core";
 import { toast } from "@rakazo/ui-web";
 import type { DataTag, QueryKey } from "@tanstack/react-query";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { RpcClient } from "./rpc";
 import { createSpaceRpc, rpcForSpace, selectedSpaceId } from "./rpc";
 import { useBoundSpaceId } from "./space-rpc";
+import { useSupportSettingsRpc } from "./support-settings-rpc";
 import { errorText } from "./user-error";
 
 /**
@@ -117,11 +118,24 @@ export function useQueryUserId(): string | null {
 }
 
 /** Query helpers for the space these components act on: a bound settings space or the selected one. */
-export function useSpaceQueries(): SpaceQueries {
+export function useSpaceQueries(explicit?: { userId: string; spaceId: string }): SpaceQueries {
   const userId = useQueryUserId();
   const boundSpaceId = useBoundSpaceId();
   const spaceId = boundSpaceId === undefined ? selectedSpaceId() : boundSpaceId;
-  return spaceQueries(userId, spaceId);
+  const support = useSupportSettingsRpc();
+  const supportQueries = useMemo(
+    () =>
+      support &&
+      createTanstackQueryUtils(support.client, {
+        path: [
+          `user:${userId ?? ""}`,
+          "support-settings",
+          ...scopePath(support.supportUserId, support.spaceId),
+        ],
+      }),
+    [userId, support],
+  );
+  return supportQueries ?? spaceQueries(explicit?.userId ?? userId, explicit?.spaceId ?? spaceId);
 }
 
 /**
@@ -152,9 +166,10 @@ export function useSave<Input = void, Saved = unknown>(options: {
   const queryClient = useQueryClient();
   const userId = useQueryUserId();
   const boundSpaceId = useBoundSpaceId();
+  const support = useSupportSettingsRpc();
   const scopeNow = () => {
     const spaceId = boundSpaceId === undefined ? selectedSpaceId() : boundSpaceId;
-    return { spaceId, key: scopePath(userId, spaceId).join("\n") };
+    return { spaceId, key: [...scopePath(userId, spaceId), support?.supportUserId].join("\n") };
   };
   const [saves, setSaves] = useState<
     Record<string, { input: Input; pending: boolean; error: Error | null }>
@@ -185,7 +200,7 @@ export function useSave<Input = void, Saved = unknown>(options: {
         if (mounted.current)
           setSaves((now) => ({ ...now, [key]: { input, pending: false, error } }));
       };
-      const rpc = spaceId ? rpcForSpace(spaceId) : createSpaceRpc(null);
+      const rpc = support?.client ?? (spaceId ? rpcForSpace(spaceId) : createSpaceRpc(null));
       void (async () => save(input, rpc))().then(
         async (saved) => {
           const reads = typeof stale === "function" ? stale(input) : stale;

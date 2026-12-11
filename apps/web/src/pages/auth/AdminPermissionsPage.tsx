@@ -26,6 +26,7 @@ import { WindowChrome } from "../../components/WindowChrome";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorDetails } from "../../lib/query/user-error";
 import { usePermissionGroups } from "./permission-groups";
+import { SupportUserSettings } from "./SupportUserSettings";
 
 export function AdminPermissionsPage() {
   const { t } = useLingui();
@@ -53,7 +54,10 @@ export function AdminPermissionsPage() {
           {access.isError ? (
             <ErrorNotice error={errorDetails(access.error, t`Could not check permissions`)} />
           ) : (
-            <UserPicker canGrantOwner={access.data?.canGrantOwner ?? false} />
+            <UserPicker
+              canGrantOwner={access.data?.canGrantOwner ?? false}
+              canManageUserSettings={access.data?.canManageUserSettings === true}
+            />
           )}
         </div>
       </main>
@@ -61,11 +65,18 @@ export function AdminPermissionsPage() {
   );
 }
 
-function UserPicker({ canGrantOwner }: { canGrantOwner: boolean }) {
+function UserPicker({
+  canGrantOwner,
+  canManageUserSettings,
+}: {
+  canGrantOwner: boolean;
+  canManageUserSettings: boolean;
+}) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<{ value: string; label: string } | null>(null);
+  const [editingSettings, setEditingSettings] = useState(false);
   const deferredQuery = useDeferredValue(query);
   const users = useQuery(
     queries.permissions.users.queryOptions({ input: { query: deferredQuery } }),
@@ -118,12 +129,21 @@ function UserPicker({ canGrantOwner }: { canGrantOwner: boolean }) {
           <Trans>No matching users</Trans>
         </p>
       ) : null}
+      {selected && canManageUserSettings ? (
+        <Button variant="secondary" onClick={() => setEditingSettings(!editingSettings)}>
+          {editingSettings ? <Trans>Edit permissions</Trans> : <Trans>Edit user settings</Trans>}
+        </Button>
+      ) : null}
       {selected ? (
-        <UserPermissions
-          key={selected.value}
-          userId={selected.value}
-          canGrantOwner={canGrantOwner}
-        />
+        editingSettings && canManageUserSettings ? (
+          <SupportUserSettings key={selected.value} userId={selected.value} />
+        ) : (
+          <UserPermissions
+            key={selected.value}
+            userId={selected.value}
+            canGrantOwner={canGrantOwner}
+          />
+        )
       ) : null}
     </>
   );

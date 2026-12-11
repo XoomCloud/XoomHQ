@@ -62,6 +62,9 @@ export function permissionsRoutes({ deps, authed }: RouterContext) {
           enabled: true,
           owner: ownerKind !== null,
           canGrantOwner: ownerKind === "configured",
+          ...(ownerKind === "configured" && actor.supportAccess
+            ? { canManageUserSettings: true as const }
+            : {}),
           allowed: PermissionSchema.options.filter(
             (permission) => ownerKind !== null || permits(profile, actor.spaceId, permission),
           ),

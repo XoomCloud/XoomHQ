@@ -46,7 +46,13 @@ type Change =
   | { kind: "remove"; rule: ActionApprovalRule };
 
 /** Approvals for the account, or for the bound Space when it customizes them. */
-export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
+export function ApprovalRulesSettings({
+  scope,
+  showSpendingLimit = true,
+}: {
+  scope: SettingsScope;
+  showSpendingLimit?: boolean;
+}) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
@@ -165,7 +171,7 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
         </SettingsRow>
       </SettingsGroup>
       {/* Spending is the person's own across every Space, so it is set with the account's approvals. */}
-      {scope === "account" ? <SpendingLimitSettings /> : null}
+      {scope === "account" && showSpendingLimit ? <SpendingLimitSettings /> : null}
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <SectionHeading variant="heading">

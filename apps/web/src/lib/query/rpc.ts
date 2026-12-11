@@ -2,7 +2,11 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import type { AppContract, ProductEvent } from "@rakazo/contracts";
-import { CLIENT_BUILD_HEADER, formatClientBuild } from "@rakazo/contracts";
+import {
+  CLIENT_BUILD_HEADER,
+  formatClientBuild,
+  SupportSettingsProcedureSchema,
+} from "@rakazo/contracts";
 import { displayIdentityEvent, displayIdentityResult } from "@rakazo/core";
 import { identityLabels } from "@rakazo/i18n/identity-display";
 import { clientCorrelationHeaders, responseCorrelation } from "@rakazo/logging/monitoring";
@@ -196,6 +200,20 @@ export function createSpaceRpc(
           spaceId: options.context.spaceId === undefined ? spaceId : options.context.spaceId,
         },
       });
+    },
+  });
+}
+
+/** Keep the support session and send the subject only to the settings dispatcher. */
+export function createSupportSettingsRpc(userId: string, spaceId: string): RpcClient {
+  return createORPCClient({
+    call: (path, input, options) => {
+      const procedure = SupportSettingsProcedureSchema.parse(path.join("/"));
+      return displayLink.call(
+        ["supportSettings", "execute"],
+        { userId, spaceId, procedure, input },
+        { ...options, context: { ...options.context, spaceId: null } },
+      );
     },
   });
 }

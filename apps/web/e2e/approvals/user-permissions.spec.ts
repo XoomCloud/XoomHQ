@@ -67,3 +67,86 @@ test("an Owner edits a user's role, managed Space and individual permission", as
   await page.getByLabel("Find a user").scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "user-permissions");
 });
+
+test("support edits the selected user's account approvals from the settings editor", async ({
+  page,
+}, testInfo) => {
+  const email = `support-settings-${Date.now()}@rakazo.test`;
+  await signup(page, email, "password12", "Example Support");
+  await completeOnboarding(page);
+  await page.route("**/rpc/permissions/current", (route) =>
+    route.fulfill({
+      json: {
+        json: {
+          enabled: true,
+          owner: true,
+          canGrantOwner: true,
+          canManageUserSettings: true,
+          allowed: [],
+        },
+      },
+    }),
+  );
+  await page.route("**/rpc/permissions/users", (route) =>
+    route.fulfill({
+      json: { json: [{ id: "staff", name: "Example Staff", email: "staff@example.test" }] },
+    }),
+  );
+  await page.route("**/rpc/permissions/user", (route) =>
+    route.fulfill({
+      json: {
+        json: {
+          owner: false,
+          profile: { role: "standard", managedSpaceIds: [], tiers: {} },
+          spaces: [{ id: "operations", name: "Operations", organization: "Example Company" }],
+          revision: null,
+        },
+      },
+    }),
+  );
+  let saved: unknown;
+  await page.route("**/rpc/supportSettings/execute", (route) => {
+    const payload = route.request().postDataJSON().json;
+    const { procedure } = payload;
+    if (procedure === "autoReview/set") saved = payload;
+    const output =
+      procedure === "autoReview/get" || procedure === "autoReview/set"
+        ? {
+            mode: saved ? "ask" : "auto",
+            enabled: !saved,
+            checkerAvailable: true,
+            skipApprovals: false,
+          }
+        : procedure === "models/role"
+          ? { primary: null, backups: [] }
+          : procedure === "models/organizationConnections/available"
+            ? { connections: [], canManage: false, selectedId: null }
+            : [];
+    return route.fulfill({ json: { json: output } });
+  });
+
+  await page.goto("/admin/permissions");
+  await page.getByRole("combobox", { name: "User", exact: true }).click();
+  await page.getByRole("option", { name: "Example Staff (staff@example.test)" }).click();
+  await page.getByRole("button", { name: "Edit user settings" }).click();
+  const settings = page.getByTestId("support-user-settings");
+  await settings.getByRole("combobox", { name: "Settings", exact: true }).click();
+  await page.getByRole("option", { name: "Approvals", exact: true }).click();
+  const response = page.waitForResponse(
+    (res) =>
+      res.url().endsWith("/rpc/supportSettings/execute") &&
+      res.request().postDataJSON().json.procedure === "autoReview/set",
+  );
+  await settings.getByRole("button", { name: "Ask", exact: true }).click();
+  expect((await response).ok()).toBe(true);
+  expect(saved).toEqual({
+    userId: "staff",
+    spaceId: "operations",
+    procedure: "autoReview/set",
+    input: { scope: "account", mode: "ask" },
+  });
+  await expect(
+    settings.getByText("Asks before sending, spending or changing anything in your apps."),
+  ).toBeVisible();
+  await captureScreenshot(page, testInfo, "support-user-settings");
+});
