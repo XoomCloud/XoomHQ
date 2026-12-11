@@ -176,6 +176,51 @@ test("setup offers Rakazo Cloud first, with local and existing instances", async
   }
 });
 
+test("XoomHQ lists saved servers and can add another from the welcome screen", async () => {
+  await writeFile(
+    path.join(userData, "setup.json"),
+    JSON.stringify({
+      mode: "existing",
+      serverUrl: "https://current.example.com",
+      servers: [{ mode: "existing", serverUrl }],
+    }),
+  );
+  app = await launch({ RAKAZO_FORCE_SETUP: "1" });
+  const setup = await app.firstWindow();
+  // The upstream Electron harness uses the generic desktop package. XoomHQ installers
+  // supply this product name in their package metadata.
+  await app.evaluate(({ app }) => app.setName("XoomHQ"));
+  await setup.reload();
+
+  await expect(setup.getByRole("heading", { name: "Welcome to XoomHQ" })).toBeVisible();
+  await expect(setup.getByText("This computer", { exact: true })).toBeHidden();
+  await expect(setup.getByText("Rakazo Cloud", { exact: true })).toBeHidden();
+  const picker = setup.getByRole("region", { name: "Switch Server" });
+  const current = picker.getByRole("button", { name: "current.example.com" });
+  const previous = picker.getByRole("button", { name: new URL(serverUrl).host });
+  await expect(current).toBeVisible();
+  await expect(previous).toBeVisible();
+  await setup.screenshot({
+    path: path.join(import.meta.dirname, "screenshots", "12-xoomhq-saved-servers.png"),
+  });
+
+  await picker.getByRole("button", { name: "Add Server…" }).click();
+  const address = setup.getByRole("textbox", { name: "Server address" });
+  await expect(address).toBeFocused();
+  await expect(address).toHaveValue("");
+  await setup.getByRole("button", { name: "Back" }).click();
+  await expect(current).toBeVisible();
+  await previous.click();
+
+  await expect.poll(() => setup.isClosed()).toBe(true);
+  const main = await shownWindow(app);
+  await expect(main.getByText(APP_MARKER)).toBeVisible();
+  expect(JSON.parse(await readFile(path.join(userData, "setup.json"), "utf8"))).toMatchObject({
+    serverUrl,
+    servers: [{ serverUrl: "https://current.example.com" }],
+  });
+});
+
 test("setup opens in the language the app last used", async () => {
   await writeFile(path.join(userData, "ui-locale.txt"), "es\n");
   app = await launch();

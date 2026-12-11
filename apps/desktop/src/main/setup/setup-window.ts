@@ -207,7 +207,15 @@ export function registerSetupIpc({
     dir: desktopDirection(),
     messages: desktopMessages(),
   }));
+  const savedCustomServers = () =>
+    [desktop.currentSetup, ...desktop.savedServers].filter(
+      (setup): setup is DesktopSetup =>
+        setup?.mode === "existing" && setup.serverUrl !== RAKAZO_CLOUD_URL,
+    );
   handleIpc("desktop.setup.state", () => ({
+    ...(app.name === "XoomHQ"
+      ? { savedServers: savedCustomServers().map((setup) => setup.serverUrl) }
+      : {}),
     defaultLocalUrl: desktop.localStack.webUrl(),
     cloudUrl: RAKAZO_CLOUD_URL,
     saved: desktop.currentSetup,
@@ -241,6 +249,11 @@ export function registerSetupIpc({
   };
   switchServer = saveFromSetup;
   handleIpc("desktop.setup.save", (_event, payload) => saveFromSetup(payload));
+  handleIpc("desktop.setup.switch", (_event, address) => {
+    const saved = savedCustomServers().find((setup) => setup.serverUrl === address);
+    if (saved === undefined) return { ok: false };
+    return saveFromSetup(saved);
+  });
 
   async function saveSetup(setup: DesktopSetup) {
     setupSaveInProgress = true;

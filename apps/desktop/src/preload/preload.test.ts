@@ -308,12 +308,14 @@ describe("setup preload bridge", () => {
       "save",
       "stack",
       "state",
+      "switchServer",
       "test",
       "thisComputer",
     ]);
     expect(Object.keys(bridge.stack).sort()).toEqual(["onChange", "start", "state"]);
 
     await bridge.state();
+    await bridge.switchServer("https://team.example.com");
     await bridge.test("http://127.0.0.1:5173");
     await bridge.save({ mode: "new", serverUrl: "http://127.0.0.1:5173" });
     await bridge.quit();
@@ -322,6 +324,7 @@ describe("setup preload bridge", () => {
     await bridge.stack.start();
     expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
       "desktop.setup.state",
+      "desktop.setup.switch",
       "desktop.setup.test",
       "desktop.setup.save",
       "desktop.setup.quit",

@@ -33,6 +33,10 @@
   translatePage();
 
   const form = document.getElementById("setup");
+  const picker = document.getElementById("server-picker");
+  const savedServers = document.getElementById("saved-servers");
+  const addServer = document.getElementById("add-server");
+  const backToServers = document.getElementById("back-to-servers");
   const serverUrl = document.getElementById("server-url");
   const serverHeaders = document.getElementById("server-headers");
   const serverHeadersSection = document.getElementById("server-headers-section");
@@ -122,6 +126,8 @@
 
   /** A save in flight cannot be cancelled, so the choice it commits must not change under it. */
   function lockChoice(locked) {
+    for (const button of picker.querySelectorAll("button")) button.disabled = locked;
+    backToServers.disabled = locked;
     for (const input of form.querySelectorAll('input[name="mode"]')) input.disabled = locked;
     serverUrl.disabled = locked;
     serverHeaders.disabled = locked;
@@ -302,7 +308,7 @@
     return headers;
   }
 
-  async function save(mode, url, headers) {
+  async function connect(send) {
     const generation = ++requestGeneration;
     // Locking the address blurs it; a failed save hands focus back so Enter can retry.
     const focused = document.activeElement;
@@ -310,7 +316,7 @@
     lockChoice(true);
     setStatus(t("Connecting…"));
     try {
-      const saved = await bridge.save({ mode, serverUrl: url, ...(headers ? { headers } : {}) });
+      const saved = await send();
       if (!saved.ok) setStatus(saved.error ?? t("Could not save that address."), "error");
     } catch {
       setStatus(t("Could not save that address. Try again."), "error");
@@ -321,6 +327,52 @@
       // A newer run may own the controls by now; only their owner unlocks them.
       if (generation === requestGeneration) setBusy(false);
     }
+  }
+
+  function save(mode, url, headers) {
+    return connect(() => bridge.save({ mode, serverUrl: url, ...(headers ? { headers } : {}) }));
+  }
+
+  function showServerPicker(addresses) {
+    document.title = "XoomHQ";
+    document.querySelector(".titlebar-name").textContent = "XoomHQ";
+    document.querySelector(".heading").textContent = t("Welcome to Rakazo").replaceAll(
+      "Rakazo",
+      "XoomHQ",
+    );
+    document.getElementById("xoomhq-wordmark").hidden = false;
+    quitButton.title = t("Quit Rakazo").replaceAll("Rakazo", "XoomHQ");
+    document.querySelector(".subheading").hidden = true;
+    document.querySelector(".choices").hidden = true;
+    document.getElementById("mode-existing").checked = true;
+    serverUrl.placeholder = "https://server.example.com";
+
+    for (const address of addresses) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-secondary";
+      button.textContent = new URL(address).host;
+      button.addEventListener("click", () => void connect(() => bridge.switchServer(address)));
+      item.append(button);
+      savedServers.append(item);
+    }
+    savedServers.hidden = addresses.length === 0;
+
+    function showAddForm(editing) {
+      retireCheck();
+      syncPanels();
+      picker.hidden = editing;
+      form.hidden = !editing;
+      backToServers.hidden = !editing;
+      (editing ? serverUrl : addServer).focus();
+    }
+
+    addServer.addEventListener("click", () => showAddForm(true));
+    backToServers.addEventListener("click", () => showAddForm(false));
+    showAddForm(false);
+    savedServers.querySelector("button")?.focus();
+    setBusy(false);
   }
 
   /** Wakes on the next pushed state, and on the timer if a push is ever missed. */
@@ -523,12 +575,18 @@
       return;
     }
 
-    watchStack();
-    // Continue needs the Cloud address and any saved choice before it can submit.
+    // Wait for the current server and available setup options.
     setBusy(true);
     try {
       const state = await bridge.state();
       if (state === null) throw new Error("Setup is not active");
+      if (state.savedServers !== undefined) {
+        showServerPicker(state.savedServers);
+        if (state.error) setStatus(state.error, "error");
+        return;
+      }
+      form.hidden = false;
+      watchStack();
       defaultLocalUrl = state.defaultLocalUrl;
       cloudUrl = state.cloudUrl;
       if (state.saved !== null) {

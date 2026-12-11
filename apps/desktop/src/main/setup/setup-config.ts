@@ -169,6 +169,7 @@ export function resolveStartupTarget(input: {
   /** A setup file exists, whether or not it could be read into `saved`. */
   hasSetupFile?: boolean;
   forceSetup?: boolean;
+  customServersOnly?: boolean;
 }): StartupTarget {
   if (input.forceSetup === true) return { kind: "setup" };
 
@@ -181,7 +182,7 @@ export function resolveStartupTarget(input: {
     return { kind: "setup" };
   }
   // An earlier choice that cannot be read must be made again, never replaced by Cloud.
-  if (input.hasSetupFile === true) return { kind: "setup" };
+  if (input.hasSetupFile === true || input.customServersOnly === true) return { kind: "setup" };
   return { kind: "app", url: RAKAZO_CLOUD_URL, source: "cloud" };
 }
 

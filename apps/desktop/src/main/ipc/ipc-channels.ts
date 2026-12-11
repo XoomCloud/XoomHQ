@@ -127,6 +127,7 @@ export const ipcChannels = {
   "desktop.setup.stack.start": setupPage<RakazoSetup["stack"]["start"]>(REJECTS),
   "desktop.setup.stack.state": setupPage<RakazoSetup["stack"]["state"]>(REJECTS),
   "desktop.setup.state": setupPage<RakazoSetup["state"]>(REJECTS),
+  "desktop.setup.switch": setupPage<RakazoSetup["switchServer"]>(SETUP_NOT_ACTIVE),
   "desktop.setup.test": setupPage<RakazoSetup["test"]>(SETUP_NOT_ACTIVE),
 };
 

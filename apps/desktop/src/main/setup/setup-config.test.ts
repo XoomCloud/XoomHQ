@@ -248,6 +248,13 @@ describe("startup target", () => {
     expect(resolveStartupTarget({ saved: null })).toMatchObject({ source: "cloud" });
   });
 
+  it("opens the picker on the first launch of a custom-servers-only build", () => {
+    expect(resolveStartupTarget({ customServersOnly: true })).toEqual({ kind: "setup" });
+    expect(resolveStartupTarget({ saved, customServersOnly: true })).toMatchObject({
+      source: "saved",
+    });
+  });
+
   it("opens the saved instance on later launches", () => {
     expect(resolveStartupTarget({ saved })).toEqual({
       kind: "app",

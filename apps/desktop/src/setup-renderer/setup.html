@@ -17,10 +17,16 @@
     </header>
 
     <main class="shell">
+      <img id="xoomhq-wordmark" class="wordmark" src="xoomhq-wordmark.png" alt="XoomHQ" hidden />
       <h1 class="heading">Welcome to Rakazo</h1>
       <p class="subheading">Choose where Rakazo runs.</p>
 
-      <form id="setup" novalidate>
+      <section id="server-picker" aria-label="Switch Server" hidden>
+        <ul id="saved-servers" class="saved-servers"></ul>
+        <button id="add-server" class="button button-secondary" type="button">Add Server…</button>
+      </section>
+
+      <form id="setup" novalidate hidden>
         <fieldset class="choices">
           <legend class="sr-only">Instance</legend>
 
@@ -109,13 +115,13 @@
           </details>
         </section>
 
-        <p id="status" class="status" role="status" aria-live="polite"></p>
-
         <div class="actions">
+          <button id="back-to-servers" class="button button-secondary" type="button" hidden>Back</button>
           <button id="check" class="button button-secondary" type="button">Check connection</button>
           <button id="continue" class="button button-primary" type="submit">Continue</button>
         </div>
       </form>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
     </main>
 
     <script src="setup.js"></script>
