@@ -332,7 +332,7 @@ async function probeManagedStack(
 function openFailureDetail(error: unknown): string {
   return errorDetail(error) ?? probeFailureMessage(error);
 }
-function activateDesktopMonitoring(url: string | undefined, targetSession?: Session) {
+function activateDesktopMonitoring(url?: string, targetSession?: Session) {
   if (monitoringTargetUrl === url && monitoringSession === targetSession) return;
   stopMonitoringSession?.();
   stopMonitoringSession = undefined;
@@ -458,6 +458,7 @@ async function openAppOnce(targetUrl: string, switching: boolean) {
   }
 }
 function syncHostComputerAccess() {
+  if (desktop.currentTargetUrl === null) activateDesktopMonitoring();
   desktop.hostComputer?.activate(
     desktop.currentSetup?.mode === "new" &&
       desktop.mainWindow !== null &&
@@ -506,10 +507,10 @@ function abandonPendingAppSwitch(
   }
   return "kept";
 }
-/** Best-effort restore of setup.json after a failed save that already wrote disk. */
 async function rollbackSetupFile(userDataDir: string, previousSetup: DesktopSetup | null) {
   try {
-    if (previousSetup !== null) await writeSetup(userDataDir, previousSetup, desktop.savedServers);
+    if (previousSetup !== null || desktop.savedServers.length > 0)
+      await writeSetup(userDataDir, previousSetup, desktop.savedServers);
     else await clearSetup(userDataDir);
   } catch {
     // Disk rollback is best-effort; callers already restored in-memory state when possible.
@@ -561,8 +562,7 @@ function reopenAppWindow(focusComposer = false) {
     if (focusComposer) focusDesktopComposer(desktop.mainWindow);
   });
 }
-// A second launch on Linux/Windows would rerun host-computer setup, overwrite
-// the saved token and restart the local stack under the running instance.
+// Prevent a second launch from restarting the local stack or overwriting its saved token.
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 const deepLinks = hasSingleInstanceLock
   ? registerDeepLinkHandlers(app, {

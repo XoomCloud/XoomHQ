@@ -127,7 +127,7 @@ export function parseStoredServers(raw: string): DesktopSetup[] {
   }
   const current = parseSetupInput(value);
   const listed = (value as { servers?: unknown } | null)?.servers;
-  if (current === null || !Array.isArray(listed)) return [];
+  if (!Array.isArray(listed)) return [];
   const servers = listed
     .map(parseSetupInput)
     .filter((server): server is DesktopSetup => server !== null);
@@ -141,20 +141,24 @@ export function parseStoredServers(raw: string): DesktopSetup[] {
 export function serversAfterSwitch(
   left: DesktopSetup | null,
   servers: readonly DesktopSetup[],
-  entered: DesktopSetup,
+  entered: DesktopSetup | null,
 ): DesktopSetup[] {
   return [...(left === null ? [] : [left]), ...servers]
     .filter(
       (server, index, all) =>
         server.mode === "existing" &&
-        server.serverUrl !== entered.serverUrl &&
+        server.serverUrl !== entered?.serverUrl &&
         all.findIndex((other) => other.serverUrl === server.serverUrl) === index,
     )
     .slice(0, MAX_SAVED_SERVERS);
 }
 
-export function serializeSetup(setup: DesktopSetup, servers: readonly DesktopSetup[] = []): string {
-  return `${JSON.stringify(servers.length > 0 ? { ...setup, servers } : setup, null, 2)}\n`;
+export function serializeSetup(
+  setup: DesktopSetup | null,
+  servers: readonly DesktopSetup[] = [],
+): string {
+  const contents = setup === null || servers.length > 0 ? { ...setup, servers } : setup;
+  return `${JSON.stringify(contents, null, 2)}\n`;
 }
 
 /**

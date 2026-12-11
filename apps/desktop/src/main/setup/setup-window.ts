@@ -21,11 +21,11 @@ import {
 import { writeSetup } from "./setup-store.js";
 
 let setupSaveInProgress = false;
-let switchServer: ((payload: unknown) => Promise<{ ok: boolean; error?: string }>) | undefined;
+let switchServer: ((address: unknown) => Promise<{ ok: boolean; error?: string }>) | undefined;
 
 /** Opens a saved server the way setup's Continue does, without the setup window. */
 export function switchToSavedServer(setup: DesktopSetup): Promise<{ ok: boolean; error?: string }> {
-  return switchServer?.(setup) ?? Promise.resolve({ ok: false });
+  return switchServer?.(setup.serverUrl) ?? Promise.resolve({ ok: false });
 }
 let onAppReadyCallback: (() => void) | undefined;
 
@@ -247,13 +247,54 @@ export function registerSetupIpc({
     }
     return saving;
   };
-  switchServer = saveFromSetup;
+  switchServer = (address) => {
+    const saved = [desktop.currentSetup, ...desktop.savedServers].find(
+      (setup) => setup?.serverUrl === address,
+    );
+    return saved ? saveFromSetup(saved) : Promise.resolve({ ok: false });
+  };
   handleIpc("desktop.setup.save", (_event, payload) => saveFromSetup(payload));
-  handleIpc("desktop.setup.switch", (_event, address) => {
-    const saved = savedCustomServers().find((setup) => setup.serverUrl === address);
-    if (saved === undefined) return { ok: false };
-    return saveFromSetup(saved);
+  handleIpc("desktop.setup.switch", (_event, address) => switchServer?.(address) ?? { ok: false });
+
+  handleIpc("desktop.setup.forget", (_event, address) => {
+    if (typeof address !== "string") return false;
+    if (desktop.quitting || setupSaveInProgress || appOpener.busy()) return false;
+    if (!savedCustomServers().some((setup) => setup.serverUrl === address)) return true;
+    const forgetting = forgetServer(address);
+    trackLeftBehindWork(bestEffort("finish forgetting the server before quitting", forgetting));
+    return forgetting;
   });
+
+  async function forgetServer(address: string) {
+    setupSaveInProgress = true;
+    try {
+      const removingCurrent = desktop.currentSetup?.serverUrl === address;
+      const remaining = desktop.savedServers.filter((server) => server.serverUrl !== address);
+      try {
+        desktop.savedServers = await writeSetup(
+          userDataDir,
+          removingCurrent ? null : desktop.currentSetup,
+          remaining,
+        );
+      } catch {
+        return false;
+      }
+
+      if (removingCurrent) {
+        desktop.currentSetup = null;
+        desktop.currentTargetUrl = null;
+        desktop.setupError = null;
+        configureHeaderSession(undefined);
+        // Keep the picker available if it was closed while the setup file was being saved.
+        if (!desktop.quitting && desktop.setupWindow === null) showSetupWindow();
+        desktop.mainWindow?.destroy();
+      }
+      syncHostComputerAccess();
+      return true;
+    } finally {
+      setupSaveInProgress = false;
+    }
+  }
 
   async function saveSetup(setup: DesktopSetup) {
     setupSaveInProgress = true;

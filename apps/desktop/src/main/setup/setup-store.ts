@@ -84,7 +84,7 @@ export async function readPrivateFile(file: string, maxBytes: number): Promise<s
 /** Saves the setup with as many of `servers` as fit in what a read accepts; returns those. */
 export async function writeSetup(
   userDataDir: string,
-  setup: DesktopSetup,
+  setup: DesktopSetup | null,
   servers: readonly DesktopSetup[],
 ): Promise<DesktopSetup[]> {
   let kept = [...servers];

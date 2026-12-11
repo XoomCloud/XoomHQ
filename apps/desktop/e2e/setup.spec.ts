@@ -196,8 +196,8 @@ test("XoomHQ lists saved servers and can add another from the welcome screen", a
   await expect(setup.getByText("This computer", { exact: true })).toBeHidden();
   await expect(setup.getByText("Rakazo Cloud", { exact: true })).toBeHidden();
   const picker = setup.getByRole("region", { name: "Switch Server" });
-  const current = picker.getByRole("button", { name: "current.example.com" });
-  const previous = picker.getByRole("button", { name: new URL(serverUrl).host });
+  const current = picker.getByRole("button", { name: "current.example.com", exact: true });
+  const previous = picker.getByRole("button", { name: new URL(serverUrl).host, exact: true });
   await expect(current).toBeVisible();
   await expect(previous).toBeVisible();
   await setup.screenshot({
@@ -219,6 +219,56 @@ test("XoomHQ lists saved servers and can add another from the welcome screen", a
     serverUrl,
     servers: [{ serverUrl: "https://current.example.com" }],
   });
+});
+
+test("XoomHQ can forget inactive and current servers without losing other entries", async () => {
+  const keep = { mode: "existing", serverUrl: "https://keep.example.com" };
+  const forget = { mode: "existing", serverUrl: "https://forget.example.com" };
+  const current = { mode: "existing", serverUrl };
+  const setupPath = path.join(userData, "setup.json");
+  await writeFile(setupPath, JSON.stringify({ ...current, servers: [forget, keep] }));
+
+  app = await launch();
+  const main = await shownWindow(app);
+  await expect(main.getByText(APP_MARKER)).toBeVisible();
+  const pickerPromise = app.waitForEvent("window");
+  await app.evaluate(({ app, Menu }) => {
+    app.setName("XoomHQ");
+    const item = Menu.getApplicationMenu()?.getMenuItemById("change-rakazo-server");
+    const add = item?.submenu?.items.find(({ label }) => label === "Add Server…");
+    if (!add) throw new Error("Add Server menu item is missing");
+    add.click();
+  });
+  const picker = await pickerPromise;
+  const removeInactive = picker.getByRole("button", { name: "Delete forget.example.com" });
+  await expect(removeInactive).toBeVisible();
+  await picker.screenshot({
+    path: path.join(import.meta.dirname, "screenshots", "13-xoomhq-delete-saved-server.png"),
+  });
+  await removeInactive.click();
+  await expect(removeInactive).toHaveCount(0);
+  expect(JSON.parse(await readFile(setupPath, "utf8"))).toEqual({ ...current, servers: [keep] });
+
+  const removeCurrent = picker.getByRole("button", { name: `Delete ${new URL(serverUrl).host}` });
+  await removeCurrent.click();
+  await expect(removeCurrent).toHaveCount(0);
+  await expect.poll(() => main.isClosed()).toBe(true);
+  await expect(picker.getByRole("button", { name: "keep.example.com", exact: true })).toBeVisible();
+  expect(JSON.parse(await readFile(setupPath, "utf8"))).toEqual({ servers: [keep] });
+
+  await app.close();
+  app = await launch();
+  const reopened = await app.firstWindow();
+  await app.evaluate(({ app }) => app.setName("XoomHQ"));
+  await reopened.reload();
+  await expect(
+    reopened.getByRole("button", { name: "keep.example.com", exact: true }),
+  ).toBeVisible();
+  await expect(reopened.getByRole("button", { name: /forget\.example\.com/ })).toHaveCount(0);
+  await reopened.getByRole("button", { name: "Delete keep.example.com" }).click();
+  await expect(reopened.getByRole("button", { name: /keep\.example\.com/ })).toHaveCount(0);
+  await expect(reopened.getByRole("button", { name: "Add Server…" })).toBeEnabled();
+  expect(JSON.parse(await readFile(setupPath, "utf8"))).toEqual({ servers: [] });
 });
 
 test("setup opens in the language the app last used", async () => {

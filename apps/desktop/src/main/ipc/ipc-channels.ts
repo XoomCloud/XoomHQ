@@ -120,6 +120,7 @@ export const ipcChannels = {
   "desktop.window.toggleMaximize": ownWindow<Desktop["window"]["toggleMaximize"]>(undefined),
   "desktop.pageApp.message": pageAppShell<PageAppShell["message"]>(null),
   "desktop.pageApp.ready": pageAppShell<PageAppShell["ready"]>(null),
+  "desktop.setup.forget": setupPage<RakazoSetup["forgetServer"]>(false),
   "desktop.setup.locale": setupPageSync<() => RakazoSetup["locale"]>(),
   "desktop.setup.openLink": setupPage<RakazoSetup["openLink"]>(undefined),
   "desktop.setup.quit": setupPage<RakazoSetup["quit"]>(undefined),

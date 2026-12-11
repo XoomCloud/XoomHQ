@@ -118,8 +118,14 @@ html[data-platform="darwin"] .titlebar {
   padding: 0;
 }
 
-.saved-servers button {
-  width: 100%;
+.saved-servers li {
+  display: flex;
+  gap: 8px;
+}
+
+.saved-server-address {
+  flex: 1;
+  min-width: 0;
   text-align: start;
   overflow-wrap: anywhere;
 }

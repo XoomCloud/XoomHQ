@@ -308,18 +308,20 @@
     return headers;
   }
 
-  async function connect(send) {
+  async function runSetupAction(send, pending = t("Connecting…")) {
     const generation = ++requestGeneration;
     // Locking the address blurs it; a failed save hands focus back so Enter can retry.
     const focused = document.activeElement;
     setBusy(true);
     lockChoice(true);
-    setStatus(t("Connecting…"));
+    setStatus(pending);
     try {
       const saved = await send();
       if (!saved.ok) setStatus(saved.error ?? t("Could not save that address."), "error");
+      return saved.ok;
     } catch {
       setStatus(t("Could not save that address. Try again."), "error");
+      return false;
     } finally {
       lockChoice(false);
       if (focused instanceof HTMLElement && document.activeElement === document.body)
@@ -330,7 +332,9 @@
   }
 
   function save(mode, url, headers) {
-    return connect(() => bridge.save({ mode, serverUrl: url, ...(headers ? { headers } : {}) }));
+    return runSetupAction(() =>
+      bridge.save({ mode, serverUrl: url, ...(headers ? { headers } : {}) }),
+    );
   }
 
   function showServerPicker(addresses) {
@@ -347,14 +351,37 @@
     document.getElementById("mode-existing").checked = true;
     serverUrl.placeholder = "https://server.example.com";
 
-    for (const address of addresses) {
+    for (const [index, address] of addresses.entries()) {
+      const host = new URL(address).host;
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "button button-secondary";
-      button.textContent = new URL(address).host;
-      button.addEventListener("click", () => void connect(() => bridge.switchServer(address)));
-      item.append(button);
+      button.className = "button button-secondary saved-server-address";
+      button.id = `saved-server-${index}`;
+      button.textContent = host;
+      button.addEventListener(
+        "click",
+        () => void runSetupAction(() => bridge.switchServer(address)),
+      );
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button-secondary";
+      remove.id = `remove-server-${index}`;
+      remove.textContent = t("Delete");
+      remove.setAttribute("aria-labelledby", `${remove.id} ${button.id}`);
+      remove.addEventListener("click", async () => {
+        const forgotten = await runSetupAction(
+          async () => ({ ok: await bridge.forgetServer(address) }),
+          "",
+        );
+        if (!forgotten) return;
+        item.remove();
+        savedServers.hidden = savedServers.childElementCount === 0;
+        (savedServers.querySelector(".saved-server-address") ?? addServer).focus();
+        setStatus(t("{name} was removed.", { name: host }), "ok");
+      });
+      item.append(button, remove);
       savedServers.append(item);
     }
     savedServers.hidden = addresses.length === 0;
