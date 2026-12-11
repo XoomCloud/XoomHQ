@@ -47,7 +47,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Notice } from "../../components/Notice";
 import { SettingsGroup } from "../../components/settings/SettingsRows";
-import { spaceQueries, useSave } from "../../lib/query/query";
+import { spaceQueries, useSave, useSpaceQueries } from "../../lib/query/query";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import type { ConnectableProvider, RoleModelOption } from "./role-model-picker";
@@ -73,9 +73,9 @@ type Props = {
   providers: ConnectableProvider[];
   /** Connection-aware names, such as "Claude subscription" or a compatible server's host. */
   providerLabel: (provider: string) => string;
-  onConnect: (provider: ConnectableProvider, intent: ModelRoleConnectIntent) => void;
+  onConnect?: (provider: ConnectableProvider, intent: ModelRoleConnectIntent) => void;
   /** Opens one connection's dialog. */
-  onManage: (provider: string, credentialId: string) => void;
+  onManage?: (provider: string, credentialId: string) => void;
   /** Opens one model's settings on the connection that runs it. */
   onManageModel?: (choice: { provider: string; modelId: string; credentialId: string }) => void;
   /** Offer effort for the first row when its model can think. */
@@ -145,10 +145,10 @@ export function ModelRoleSettings({
   const rpc = useSpaceRpc();
   const queryClient = useQueryClient();
   const { t } = useLingui();
+  const queries = useSpaceQueries({ userId, spaceId });
   const controller = useMemo(() => {
     // The last load is cached per user, space, scope, and role, so a revisit shows it while
     // refreshing. Which models a role can use does not depend on the scope.
-    const queries = spaceQueries(userId, spaceId);
     const catalogInput = { role, expectedUserId: userId };
     const input = { ...catalogInput, scope };
     const settingsKey = queries.models.role.queryKey({ input });
@@ -178,7 +178,7 @@ export function ModelRoleSettings({
       JSON.stringify([window.location.origin, userId, spaceId, scope, role]),
       settings && catalog ? { settings, catalog } : undefined,
     );
-  }, [queryClient, rpc, userId, spaceId, scope, role]);
+  }, [queryClient, rpc, queries, userId, spaceId, scope, role]);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   // The list as it reads mid-drag: the dragged row moves through it, and the order saves on drop.
   const [drag, setDrag] = useState<{
@@ -214,7 +214,6 @@ export function ModelRoleSettings({
     providerName: choice.creditOfferingId ? t`Rakazo credits` : choice.connectionName,
     ...(choice.credentialId ? { credentialId: choice.credentialId } : {}),
   }));
-  const queries = spaceQueries(userId, spaceId);
   const organizationQueries = queries.models.organizationConnections;
   const organizationQuery = useQuery({
     ...organizationQueries.available.queryOptions(),
@@ -352,7 +351,7 @@ export function ModelRoleSettings({
   };
   const remove = (index: number) => void commit(rows.filter((_, item) => item !== index));
   const connectFor = (slot: "primary" | number | "add") => (provider: ConnectableProvider) =>
-    onConnect(provider, {
+    onConnect?.(provider, {
       // Behind an organization model, the new connection waits for a pick that replaces it.
       makeDefault: role === "main" && slot === "primary" && !primary && !organizationId,
       onConnected: async (choice) => {
@@ -595,7 +594,7 @@ export function ModelRoleSettings({
                       <Trans>Manage model</Trans>
                     </DropdownMenuItem>
                   ) : null}
-                  {connection ? (
+                  {connection && onManage ? (
                     <DropdownMenuItem onClick={() => onManage(connection.provider, connection.id)}>
                       <Trans>Manage provider</Trans>
                     </DropdownMenuItem>

@@ -67,6 +67,7 @@ export const accessRpc = {
         enabled: z.boolean(),
         owner: z.boolean(),
         canGrantOwner: z.boolean(),
+        canManageUserSettings: z.literal(true).optional(),
         allowed: z.array(PermissionSchema),
       }),
     ),
