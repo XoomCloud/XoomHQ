@@ -157,19 +157,15 @@ export function BotSettings({
   // default, so it can be put back. Decided once, so the row stays to undo a change.
   const changedNow = {
     readAloud: bot.autoSpeak || Boolean(bot.voiceId),
-    dailyCheckIns: bot.dailyCheckIns === false,
     crossSpaceCommunication: bot.crossSpaceCommunication === false,
-    fleetManagement: !bot.fleetManagement,
     tools: (bot.disabledBuiltinTools ?? []).length > 0,
   };
   // Once shown, a row stays, so newer bot data can reveal one but never hide one mid-edit.
   const [changedBefore, setChangedBefore] = useState(changedNow);
   const changed = {
     readAloud: changedBefore.readAloud || changedNow.readAloud,
-    dailyCheckIns: changedBefore.dailyCheckIns || changedNow.dailyCheckIns,
     crossSpaceCommunication:
       changedBefore.crossSpaceCommunication || changedNow.crossSpaceCommunication,
-    fleetManagement: changedBefore.fleetManagement || changedNow.fleetManagement,
     tools: changedBefore.tools || changedNow.tools,
   };
   if (
@@ -719,18 +715,16 @@ export function BotSettings({
                   onVoiceIdChange={setVoiceId}
                 />
               ) : null}
-              {changed.dailyCheckIns ? (
-                <SwitchRow
-                  id={`${ids}-daily-check-ins`}
-                  label={<Trans>Daily check-ins on unfinished work</Trans>}
-                  checked={dailyCheckIns}
-                  disabled={saving}
-                  onChange={(checked) => {
-                    setDailyCheckIns(checked);
-                    void enqueueSave({ dailyCheckIns: checked });
-                  }}
-                />
-              ) : null}
+              <SwitchRow
+                id={`${ids}-daily-check-ins`}
+                label={<Trans>Daily check-ins on unfinished work</Trans>}
+                checked={dailyCheckIns}
+                disabled={saving}
+                onChange={(checked) => {
+                  setDailyCheckIns(checked);
+                  void enqueueSave({ dailyCheckIns: checked });
+                }}
+              />
               {changed.crossSpaceCommunication ? (
                 <SwitchRow
                   id={`${ids}-cross-space`}
@@ -743,18 +737,16 @@ export function BotSettings({
                   }}
                 />
               ) : null}
-              {changed.fleetManagement ? (
-                <SwitchRow
-                  id={`${ids}-fleet-management`}
-                  label={<Trans>Manage other bots</Trans>}
-                  checked={fleetManagement}
-                  disabled={saving}
-                  onChange={(checked) => {
-                    setFleetManagement(checked);
-                    void enqueueSave({ fleetManagement: checked });
-                  }}
-                />
-              ) : null}
+              <SwitchRow
+                id={`${ids}-fleet-management`}
+                label={<Trans>Manage other bots</Trans>}
+                checked={fleetManagement}
+                disabled={saving}
+                onChange={(checked) => {
+                  setFleetManagement(checked);
+                  void enqueueSave({ fleetManagement: checked });
+                }}
+              />
             </SettingsCard>
             <LoginBotSettings botId={bot.id} />
             <InstructionSettings key={bot.id} bot={bot} />
