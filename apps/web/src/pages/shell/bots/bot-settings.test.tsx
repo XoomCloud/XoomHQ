@@ -189,13 +189,16 @@ async function renderSettings(onSave: (patch: SavePatch) => Promise<void>, curre
 }
 
 describe("BotSettings rarely changed settings", () => {
-  const rows = ["-auto-speak", "-daily-check-ins", "-cross-space", "-fleet-management"];
+  const rows = ["-auto-speak", "-cross-space"];
 
-  it("hides them while the bot keeps the defaults", async () => {
+  it("shows daily check-ins and fleet management while the bot keeps the defaults", async () => {
     await renderSettings(
       vi.fn(async () => undefined),
       { ...bot, disabledBuiltinTools: [] },
     );
+    for (const row of ["-daily-check-ins", "-fleet-management"]) {
+      expect(container.querySelector(`[id$="${row}"]`)?.getAttribute("aria-checked")).toBe("true");
+    }
     for (const row of rows) expect(container.querySelector(`[id$="${row}"]`)).toBeNull();
     expect(container.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
   });
