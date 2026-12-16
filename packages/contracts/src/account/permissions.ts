@@ -14,6 +14,7 @@ export const PermissionSchema = z.enum([
   "spaceDelete",
   "spaceSettings",
   "botCreate",
+  "botIdentity",
   "botProfile",
   "botRoster",
   "botArchive",
@@ -24,6 +25,7 @@ export const PermissionSchema = z.enum([
   "modelConnections",
   "modelPolicy",
   "approvedApps",
+  "personalMcp",
   "customApps",
   "appGrants",
   "skills",
@@ -104,6 +106,7 @@ export const permissionPolicy = {
   spaceDelete: "owner",
   spaceSettings: "space",
   botCreate: "space",
+  botIdentity: "standard",
   botProfile: "space",
   botRoster: "space",
   botArchive: "space",
@@ -114,6 +117,7 @@ export const permissionPolicy = {
   modelConnections: "admin",
   modelPolicy: "owner",
   approvedApps: "space",
+  personalMcp: "standard",
   customApps: "admin",
   appGrants: "space",
   skills: "space",
@@ -123,7 +127,7 @@ export const permissionPolicy = {
   memory: "space",
   memoryProvider: "admin",
   voice: "space",
-  voiceProvider: "admin",
+  voiceProvider: "standard",
   messaging: "space",
   externalAccess: "owner",
   computers: "space",
@@ -140,12 +144,13 @@ export const permissionPolicy = {
   spending: "owner",
   usage: "space",
   adminSettings: "owner",
-} as const satisfies Record<Permission, "space" | "super" | "admin" | "owner">;
+} as const satisfies Record<Permission, "standard" | "space" | "super" | "admin" | "owner">;
 
 export function permits(profile: AccessProfile, spaceId: string, permission: Permission): boolean {
   if (profile.role === "owner") return false;
   const policy = permissionPolicy[permission];
   const tier = profile.tiers[permission] ?? profile.role;
+  if (policy === "standard") return true;
   if (policy === "owner" || tier === "standard") return false;
   if (policy === "space") return profile.managedSpaceIds.includes(spaceId);
   if (policy === "admin") return tier === "admin";

@@ -22,6 +22,7 @@ export function usePermissionGroups(): {
       title: t`Bots and chats`,
       permissions: [
         ["botCreate", t`Create, import and duplicate bots`],
+        ["botIdentity", t`Rename bots and change their appearance`],
         ["botProfile", t`Edit bot profiles and instructions`],
         ["botRoster", t`Organize bots and sections`],
         ["botArchive", t`Archive and restore bots and groups`],
@@ -39,15 +40,16 @@ export function usePermissionGroups(): {
         ["modelPolicy", t`Manage shared models and deployment defaults`],
         ["memory", t`Edit memory notes and defaults`],
         ["memoryProvider", t`Manage memory providers`],
-        ["voice", t`Choose voices and speech models`],
-        ["voiceProvider", t`Manage voice providers`],
+        ["voice", t`Set bot voices`],
+        ["voiceProvider", t`Manage personal voice providers and voices`],
       ],
     },
     {
       title: t`Apps, skills and secrets`,
       permissions: [
         ["approvedApps", t`Connect and manage approved apps`],
-        ["customApps", t`Configure custom MCP servers, plugins and page apps`],
+        ["personalMcp", t`Manage personal MCP servers and sign-ins`],
+        ["customApps", t`Manage organization MCP servers, plugins and page apps`],
         ["appGrants", t`Manage bot access to apps`],
         ["skills", t`Create, edit and remove skills`],
         ["publishPlugins", t`Review marketplace submissions`],

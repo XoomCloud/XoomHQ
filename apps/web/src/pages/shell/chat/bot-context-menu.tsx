@@ -73,6 +73,7 @@ export function BotContextMenu({
   onDelete: () => void;
 }) {
   const { t, i18n } = useLingui();
+  const canEdit = group ? can("groups") : can("botIdentity") || can("botProfile");
   const presetLabels: Record<SnoozePreset, string> = {
     hour: t`1 hour`,
     threeHours: t`3 hours`,
@@ -173,10 +174,8 @@ export function BotContextMenu({
           </ContextMenuSubContent>
         </ContextMenuSub>
       )}
-      {can(group ? "groups" : "botProfile") || can(group ? "groups" : "botCreate") ? (
-        <ContextMenuSeparator />
-      ) : null}
-      {can(group ? "groups" : "botProfile") ? (
+      {canEdit || can(group ? "groups" : "botCreate") ? <ContextMenuSeparator /> : null}
+      {canEdit ? (
         <ContextMenuItem onClick={onEdit}>
           <Pencil />
           {t`Edit Profile`}

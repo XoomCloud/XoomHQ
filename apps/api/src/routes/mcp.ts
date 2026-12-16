@@ -28,6 +28,7 @@ import {
   serverSecretOwner,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { assertPermissions, permissionsEnabled } from "../auth/permissions.js";
 import {
   checkMcpSignInCard,
   queueMcpConnectedRun,
@@ -207,6 +208,7 @@ export function mcpRoutes(ctx: RouterContext) {
           where: { id: input.id, ...managed },
         });
         if (!existing) throw new IsolationError();
+        if (existing.organizationId) await assertPermissions(deps, actor, ["customApps"]);
         const existingSecret = existing.secretId
           ? await tx.secret.findFirst({
               where: {
@@ -473,6 +475,7 @@ export function mcpRoutes(ctx: RouterContext) {
       if (status === "none") return { status: "authorization_not_requested" as const };
       throw new OrganizationAdminRequiredError();
     }
+    if (server?.organizationId) await assertPermissions(deps, actor, ["customApps"]);
     try {
       return await mcpOAuth.begin({
         ...input,
@@ -611,6 +614,7 @@ export function mcpRoutes(ctx: RouterContext) {
             where: scopeFor(await managedOrganizationId(deps.prisma, actor)),
           });
           if (!server) throw new IsolationError();
+          if (server.organizationId) await assertPermissions(deps, actor, ["customApps"]);
           const oauth = await mcpOAuth.summaryFor(server, actor);
           let healthUpdate: McpServerHealthUpdate;
           if (!deps.mcp) {
@@ -699,6 +703,7 @@ export function mcpRoutes(ctx: RouterContext) {
             select: { id: true, secretId: true, organizationId: true },
           });
           if (!server) throw new IsolationError();
+          if (server.organizationId) await assertPermissions(deps, context.actor, ["customApps"]);
           // Assignments cascade; the encrypted credential must go with the server.
           // Cards are closed first, including ones that were never assigned.
           const seqs = await deps.prisma.$transaction((tx) =>
@@ -842,6 +847,15 @@ export function mcpRoutes(ctx: RouterContext) {
           return beginMcpOAuth(context.actor, input);
         }),
         complete: authed.mcp.oauth.complete.handler(async ({ context, input }) => {
+          const { actor } = context;
+          if (permissionsEnabled(deps)) {
+            const session = await deps.prisma.mcpOAuthSession.findFirst({
+              where: { id: input.sessionId, userId: actor.userId, spaceId: actor.spaceId },
+              select: { server: { select: { organizationId: true } } },
+            });
+            if (session?.server.organizationId)
+              await assertPermissions(deps, actor, ["customApps"]);
+          }
           const { serverId, revision, botId } = await mcpOAuth.complete({
             ...input,
             spaceId: context.actor.spaceId,
@@ -885,6 +899,7 @@ export function mcpRoutes(ctx: RouterContext) {
             !(await managesServer(context.actor, server.organizationId))
           )
             throw new OrganizationAdminRequiredError();
+          if (server?.organizationId) await assertPermissions(deps, context.actor, ["customApps"]);
           const revision = await mcpOAuth.disconnect({
             ...input,
             spaceId: context.actor.spaceId,
