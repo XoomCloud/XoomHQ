@@ -397,6 +397,51 @@ configure_computer_egress() {
   echo "See Restricted computer egress in docs/self-host-docker-computers.md." >&2
 }
 
+# Stage the speech service and its model cache before changing the API's default.
+# The generated key authenticates Docker-network traffic only.
+configure_local_voice() {
+  if [[ "$(uname -s)" != Linux || "${XOOMHQ_LOCAL_VOICE:-1}" == 0 || "$pull_never" == true ]]; then
+    return 0
+  fi
+  local compose=(docker compose --env-file "$ENV_FILE" "${compose_files[@]}")
+  if ! "${compose[@]}" config --profiles | grep -Fx local-voice >/dev/null; then
+    return 0
+  fi
+  # An existing operator connection, including a previous local install, takes precedence.
+  if "${compose[@]}" config --environment | grep -E '^DEPLOYMENT_VOICE=.+$' >/dev/null; then
+    return 0
+  fi
+  local profiles voice_key tts_model stt_model voice_config
+  profiles=$("${compose[@]}" config --environment | sed -n 's/^COMPOSE_PROFILES=//p')
+  voice_key=$(openssl rand -hex 32)
+  tts_model="speaches-ai/Kokoro-82M-v1.0-ONNX"
+  stt_model="Systran/faster-whisper-base.en"
+  voice_config=$(printf '{"provider":"openai-compatible","connection":{"baseUrl":"http://local-voice.local:8000/v1","plaintext":"%s"},"voiceId":"bf_emma","allowPrivateEndpoint":true,"allowUnmeteredUsage":true,"pricing":{"synthesize":{"model":"%s","unit":"characters","microsPerUnit":0,"maxRequestMicros":1,"source":"https://speaches.ai/","version":"self-hosted"},"transcribe":{"model":"%s","unit":"seconds","microsPerUnit":0,"maxRequestMicros":1,"source":"https://speaches.ai/","version":"self-hosted"}}}' "$voice_key" "$tts_model" "$stt_model")
+  case ",$profiles," in
+    *,local-voice,*) ;;
+    *) profiles="${profiles:+$profiles,}local-voice" ;;
+  esac
+  temporary_file=$(mktemp "./${ENV_FILE}.voice.XXXXXX")
+  {
+    cat "$ENV_FILE"
+    printf "\nCOMPOSE_PROFILES=%s\nXOOMHQ_LOCAL_VOICE_KEY=%s\nDEPLOYMENT_VOICE='%s'\n" "$profiles" "$voice_key" "$voice_config"
+  } > "$temporary_file"
+  local candidate=(docker compose --env-file "$temporary_file" "${compose_files[@]}")
+  echo "Installing local speech and transcription."
+  local model
+  if ! "${candidate[@]}" up -d --no-deps --wait --wait-timeout 100 local-voice; then
+    fail "Local speech could not start. The current voice settings are intact."
+  fi
+  for model in "$tts_model" "$stt_model"; do
+    if ! "${candidate[@]}" exec -T local-voice sh -c 'curl -fsS --max-time 300 -X POST -H "Authorization: Bearer $API_KEY" "http://127.0.0.1:8000/v1/models/$1" >/dev/null' sh "$model"; then
+      fail "Local speech could not download $model. The current voice settings are intact."
+    fi
+  done
+  mv -- "$temporary_file" "$ENV_FILE"
+  temporary_file=""
+  export COMPOSE_PROFILES="$profiles"
+}
+
 remove_replaced_images() {
   local ref origin origins=" "
   while IFS= read -r ref; do
@@ -437,6 +482,7 @@ fi
 configure_computer_egress
 
 prepare_proxy_env
+configure_local_voice
 if [[ "$pull_never" == true ]]; then
   echo "Skipping image pull (--pull-never / --offline); images must already be on this Docker host."
 else

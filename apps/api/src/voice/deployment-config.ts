@@ -35,6 +35,7 @@ const deploymentVoiceSchema = z
       .strict(),
     voiceId: z.string().min(1),
     allowUnmeteredUsage: z.boolean().optional(),
+    allowPrivateEndpoint: z.boolean().optional(),
     pricing: z.object({ synthesize: price, transcribe: price }).strict(),
   })
   .strict();
@@ -56,7 +57,9 @@ export function deploymentVoiceFromEnv(
     };
     if (
       !isVoiceProviderId(config.provider) ||
-      !voiceDeploymentConnectionSupported(config.provider, connection, { allowPrivateEndpoint }) ||
+      !voiceDeploymentConnectionSupported(config.provider, connection, {
+        allowPrivateEndpoint: allowPrivateEndpoint || config.allowPrivateEndpoint === true,
+      }) ||
       !voiceDeploymentModelSupported(config.provider, config.pricing.synthesize.model) ||
       !voiceDeploymentModelSupported(
         config.provider,

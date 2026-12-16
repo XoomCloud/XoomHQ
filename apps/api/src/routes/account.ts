@@ -770,7 +770,7 @@ export function accountRoutes(ctx: RouterContext) {
             )
           : await loadDefaultVoiceCredential(deps, context.actor, input.scope, context.signal);
         if (!row) return [];
-        const provider = await voiceProviderFor(deps, row.cred.provider);
+        const provider = await voiceProviderFor(deps, row.cred.provider, row.deployment);
         return withVoiceConnection(row.cred.provider, row.linked, () =>
           provider.listVoices(row.apiKey, voiceContext(context.actor, context.signal), {
             language: input.language,
@@ -787,7 +787,7 @@ export function accountRoutes(ctx: RouterContext) {
           context.signal,
         );
         if (!row) return [];
-        const provider = await voiceProviderFor(deps, row.cred.provider);
+        const provider = await voiceProviderFor(deps, row.cred.provider, row.deployment);
         if (!provider.listModels) return [];
         return withVoiceConnection(row.cred.provider, row.linked, () =>
           provider.listModels!(row.apiKey, voiceContext(context.actor, context.signal)),

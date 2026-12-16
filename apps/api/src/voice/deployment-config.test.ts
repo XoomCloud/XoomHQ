@@ -127,6 +127,9 @@ describe("deployment speech default", () => {
       "Invalid DEPLOYMENT_VOICE",
     );
     expect(deploymentVoiceFromEnv(JSON.stringify(privateConfig), true)).toBeDefined();
+    expect(
+      deploymentVoiceFromEnv(JSON.stringify({ ...privateConfig, allowPrivateEndpoint: true })),
+    ).toBeDefined();
     expect(() =>
       deploymentVoiceFromEnv(
         JSON.stringify({

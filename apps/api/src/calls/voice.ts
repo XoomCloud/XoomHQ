@@ -69,9 +69,11 @@ async function voiceMayUsePrivateEndpoint(deps: VoiceDeps, provider: string) {
 }
 
 /** The voice adapter for a credential, with the caller's private-endpoint decision. */
-export async function voiceProviderFor(deps: VoiceDeps, provider: string) {
+export async function voiceProviderFor(deps: VoiceDeps, provider: string, deployment = false) {
   return createVoiceProvider(provider, {
-    allowPrivateEndpoint: await voiceMayUsePrivateEndpoint(deps, provider),
+    allowPrivateEndpoint:
+      (deployment && deps.env?.deploymentVoice?.allowPrivateEndpoint === true) ||
+      (await voiceMayUsePrivateEndpoint(deps, provider)),
   });
 }
 
@@ -351,7 +353,8 @@ export async function loadVoiceCredential(
     const apiKey = voiceCredentialPlaintext({
       provider: deployment.provider,
       ...deployment.connection,
-      allowPrivateEndpoint: deps.env?.mcpAllowPrivateEndpoint,
+      allowPrivateEndpoint:
+        deployment.allowPrivateEndpoint === true || deps.env?.mcpAllowPrivateEndpoint === true,
     });
     if (isModelConnectionVoiceSecret(apiKey))
       throw new Error("Deployment voice requires a server-owned connection");
@@ -763,7 +766,7 @@ export async function synthesizeVoice(
   if (text.length > MAX_SPEAK_CHARS) {
     throw new ORPCError("BAD_REQUEST", { message: "That utterance is too long to speak." });
   }
-  const provider = await voiceProviderFor(deps, target.cred.provider);
+  const provider = await voiceProviderFor(deps, target.cred.provider, target.deployment);
   const speech = { operation: "synthesize" as const, text };
   return withSpeechCost(deps, { ...actor, callId: input.callId }, target, speech, () =>
     withVoiceConnection(target.cred.provider, target.linked, () =>
@@ -801,7 +804,7 @@ export async function transcribeVoice(
     "transcribe",
   );
   if (!loaded) throw new NoVoiceConfigured("key");
-  const provider = await voiceProviderFor(deps, loaded.cred.provider);
+  const provider = await voiceProviderFor(deps, loaded.cred.provider, loaded.deployment);
   if (!provider.transcribe) {
     throw new ORPCError("BAD_REQUEST", {
       message: "This voice provider does not transcribe audio. Use on-device dictation instead.",
@@ -860,7 +863,7 @@ export async function transcribeInboundVoice(
     )
       return null;
   }
-  const provider = await voiceProviderFor(deps, loaded.cred.provider);
+  const provider = await voiceProviderFor(deps, loaded.cred.provider, loaded.deployment);
   if (!provider.transcribe) return null;
   const { text } = await withSpeechCost(deps, owner, loaded, TRANSCRIBE, () =>
     withVoiceConnection(loaded.cred.provider, loaded.linked, () =>
