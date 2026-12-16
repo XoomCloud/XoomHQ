@@ -94,6 +94,7 @@ const protectedProcedures = {
     "bots/importCreate",
     "bots/importMany",
   ],
+  botIdentity: [],
   botProfile: ["bots/restoreInstructions", "botAvatars/createDesigner"],
   botRoster: [
     "bots/reorder",
@@ -138,10 +139,9 @@ const protectedProcedures = {
     "connections/revoke",
     "integrationSetup/save",
   ],
-  customApps: [
+  personalMcp: [
     "mcp/servers/create",
     "mcp/servers/createForBots",
-    "mcp/servers/createForOrganization",
     "mcp/servers/update",
     "mcp/servers/connect",
     "mcp/servers/save",
@@ -150,6 +150,9 @@ const protectedProcedures = {
     "mcp/oauth/begin",
     "mcp/oauth/complete",
     "mcp/oauth/disconnect",
+  ],
+  customApps: [
+    "mcp/servers/createForOrganization",
     "capabilities/install",
     "capabilities/remove",
     "capabilities/pluginParts",
@@ -196,8 +199,8 @@ const protectedProcedures = {
   ],
   memory: ["memory/update", "memory/remove", "memory/setDefaultScope"],
   memoryProvider: ["memory/connectProvider", "memory/updateProvider", "memory/disconnectProvider"],
-  voice: ["voice/setVoice", "voice/setSpeechModel"],
-  voiceProvider: ["voice/connect", "voice/disconnect"],
+  voice: [],
+  voiceProvider: ["voice/connect", "voice/disconnect", "voice/setVoice", "voice/setSpeechModel"],
   messaging: [
     "messaging/link/start",
     "messaging/identities/setBot",
@@ -322,6 +325,8 @@ export function procedurePermissions(path: string, input: unknown) {
         edits.add("botModels");
       else if (field === "memoryScope") edits.add("memory");
       else if (["voiceId", "autoSpeak"].includes(field)) edits.add("voice");
+      else if (path === "bots/update" && ["name", "color", "avatarSet"].includes(field))
+        edits.add("botIdentity");
       else edits.add(path === "bots/update" ? "botProfile" : "groups");
     }
     result.push(...edits);

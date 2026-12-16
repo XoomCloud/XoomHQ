@@ -318,6 +318,27 @@ export function BotSettings({
         await onSave({ fleetManagement: patchOverrides.fleetManagement });
         return;
       }
+      const identity =
+        patchOverrides &&
+        (patchOverrides.name !== undefined ||
+          patchOverrides.color !== undefined ||
+          patchOverrides.avatarSet !== undefined);
+      if (identity) {
+        const nextName = patchOverrides.name?.trim();
+        const nextColor = patchOverrides.color;
+        const nextAvatarSet = patchOverrides.avatarSet;
+        await onSave({
+          ...(nextName && nextName !== savedNameRef.current.trim() ? { name: nextName } : {}),
+          ...(nextColor !== undefined && nextColor !== acceptedAutomatic.current.color
+            ? { color: nextColor }
+            : {}),
+          ...(nextAvatarSet !== undefined ? { avatarSet: nextAvatarSet } : {}),
+        });
+        if (nextName) savedNameRef.current = nextName;
+        if (nextColor !== undefined) acceptedAutomatic.current.color = nextColor;
+        if (nextAvatarSet !== undefined) acceptedAutomatic.current.avatarSet = nextAvatarSet;
+        return;
+      }
       const selected = selectedModel;
       const nextName = (patchOverrides?.name !== undefined ? patchOverrides.name : name).trim();
       const nextDescription = (
@@ -402,6 +423,7 @@ export function BotSettings({
       savedDescriptionRef.current = nextDescription;
       setSavedAdvanced(JSON.stringify([modelKey, thinkingLevel, computerMode, autoSpeak, voiceId]));
     } catch (err) {
+      if (patchOverrides?.name !== undefined) setName(savedNameRef.current);
       if (
         patchOverrides?.color !== undefined &&
         revisions?.color === automaticRevision.current.color

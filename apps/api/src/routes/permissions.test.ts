@@ -60,11 +60,18 @@ describe("deployment user permissions", () => {
       enabled: true,
       owner: false,
       canGrantOwner: false,
-      allowed: [],
+      allowed: ["botIdentity", "personalMcp", "voiceProvider"],
     });
     await expect(lead.models.rename({ credentialId: "test", label: "Work" })).rejects.toMatchObject(
       { code: "FORBIDDEN" },
     );
+  });
+
+  it("keeps bot instructions restricted even when a Standard user edits its appearance", async () => {
+    const { lead } = fixture();
+    await expect(
+      lead.bots.update({ botId: "bot-1", name: "Renamed", instructions: "Restricted" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("enforces managed Space grants and a per-row reduction from Super User", async () => {

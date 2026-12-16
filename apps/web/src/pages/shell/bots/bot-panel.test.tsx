@@ -319,7 +319,13 @@ it("shows the profile and folds the settings away", async () => {
     [...card.querySelectorAll('label, button[id$="-model"]')].map(
       (node) => node.firstChild?.textContent,
     ),
-  ).toEqual(["Model", "Notifications", "Own computer"]);
+  ).toEqual([
+    "Model",
+    "Notifications",
+    "Own computer",
+    "Daily check-ins on unfinished work",
+    "Manage other bots",
+  ]);
 });
 
 describe("BotSettings model choices", () => {
@@ -856,7 +862,7 @@ describe("BotSettings avatar set persistence", () => {
     await render("Billing", { color: "#10B981" });
     const control = () => container.querySelector<HTMLButtonElement>('[aria-label="Avatar set"]')!;
     await act(async () => control().click());
-    expect(onSave.mock.lastCall?.[0]).toMatchObject({ avatarSet: "rakazo", color: "#F97316" });
+    expect(onSave).toHaveBeenLastCalledWith({ avatarSet: "rakazo", color: "#F97316" });
     expect(control().getAttribute("data-avatar-set")).toBe("rakazo");
     await act(async () => root.unmount());
     root = createRoot(container);

@@ -298,7 +298,7 @@ function PermissionEditor({
                   <SettingsRow
                     key={permission}
                     label={label}
-                    labelFor={policy === "owner" ? undefined : id}
+                    labelFor={policy === "owner" || policy === "standard" ? undefined : id}
                     description={
                       policy === "space"
                         ? t`Managed Spaces`
@@ -310,6 +310,10 @@ function PermissionEditor({
                       policy === "owner" ? (
                         <span className="text-body-sm text-muted-foreground">
                           <Trans>Owner only</Trans>
+                        </span>
+                      ) : policy === "standard" ? (
+                        <span className="text-body-sm text-muted-foreground">
+                          <Trans>All staff</Trans>
                         </span>
                       ) : (
                         <OptionSelect
