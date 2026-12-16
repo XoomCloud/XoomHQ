@@ -371,6 +371,38 @@ x-app-environment: &app-environment # Runtime
   RAKAZO_PROXY_CONNECT_BY_HOSTNAME_HOSTS:
 
 services:
+  local-voice:
+    profiles: [local-voice]
+    image: ghcr.io/speaches-ai/speaches@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+    restart: unless-stopped
+    environment:
+      API_KEY: ${XOOMHQ_LOCAL_VOICE_KEY:-}
+      ENABLE_UI: "false"
+      LOG_LEVEL: warning
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+      WHISPER__CPU_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      HF_HUB_DISABLE_XET: "1"
+    cpus: 1.0
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 192
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    volumes:
+      - voice-models:/home/ubuntu/.cache/huggingface/hub
+    networks:
+      app:
+        aliases: [local-voice.local]
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$API_KEY\" && curl -fsS -H \"Authorization: Bearer $$API_KEY\" http://127.0.0.1:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 4
+      start_period: 25s
+
   postgres:
     # Optional Hub override; unset keeps the digest-pinned official image.
     image: ${POSTGRES_IMAGE:-postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5}
@@ -814,6 +846,7 @@ volumes:
   pgdata:
   appdata:
   webassets:
+  voice-models:
 
 networks:
   control:

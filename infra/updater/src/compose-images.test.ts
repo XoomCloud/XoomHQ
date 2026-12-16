@@ -59,6 +59,7 @@ describe("the images compose file", () => {
       "api",
       "computer",
       "data-init",
+      "local-voice",
       "migrate",
       "postgres",
       "supervisor",
@@ -79,6 +80,13 @@ describe("the images compose file", () => {
       /^\$\{POSTGRES_IMAGE:-postgres:16@sha256:[0-9a-f]{64}\}$/,
     );
     expect(compose.services["data-init"]?.image).toMatch(/^\$\{BUSYBOX_IMAGE:-busybox:1\}$/);
+  });
+
+  it("keeps local voice behind the installer profile and inside the app network", () => {
+    const voice = compose.services["local-voice"];
+    expect(voice?.profiles).toEqual(["local-voice"]);
+    expect(voice?.ports).toBeUndefined();
+    expect(voice?.networks).toEqual({ app: { aliases: ["local-voice.local"] } });
   });
 
   it("skips non-string Compose environment scalars when collecting image names", () => {
