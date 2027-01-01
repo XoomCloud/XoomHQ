@@ -20,6 +20,7 @@ import { mobileTokens } from "../../lib/appearance/appearance";
 import type { AskAction } from "../../lib/cards/ask-action-label";
 import { askActionLabel } from "../../lib/cards/ask-action-label";
 import { native, useResolvedAppearance } from "../../lib/native/native";
+import { useGrants } from "../../lib/query/grants";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
 
@@ -43,7 +44,7 @@ const styles = StyleSheet.create({
 });
 
 export function AskActions({
-  actions,
+  actions: offered,
   site,
   approval,
   instructions,
@@ -66,6 +67,10 @@ export function AskActions({
   onAccessibilityAction?: ViewProps["onAccessibilityAction"];
 }) {
   const { t } = useLingui();
+  const canDo = useGrants();
+  const actions = canDo("approvalBypass")
+    ? offered
+    : offered.filter((a) => a.id !== "always" && a.id !== "always_allow");
   const tokens = mobileTokens();
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);

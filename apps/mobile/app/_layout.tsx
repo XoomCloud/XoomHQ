@@ -10,6 +10,7 @@ import {
   RemoteImagesContext,
 } from "@rakazo/chat-ui/native";
 import { analyticsScreen } from "@rakazo/core";
+import { useQuery } from "@tanstack/react-query";
 import {
   DarkTheme,
   Stack,
@@ -107,7 +108,8 @@ import {
   subscribeRemoteImages,
 } from "../lib/preferences/remote-images-preference";
 import { loadResponseStreamingPreference } from "../lib/preferences/response-streaming";
-import { clearQueries, queryClient, resetRpcQueries } from "../lib/query/query";
+import { Grants } from "../lib/query/grants";
+import { clearQueries, queryClient, resetRpcQueries, rpcQuery } from "../lib/query/query";
 import { clearSavedReads, keepSavedReads } from "../lib/query/saved-reads";
 import {
   loadTrustedLinkSites,
@@ -248,6 +250,29 @@ function ChatContentProviders({
     [endpoint],
   );
   const session = useSyncExternalStore(subscribeSessionGeneration, currentReadySessionGeneration);
+  const activeSpace = useSyncExternalStore(subscribeSpaceSelection, selectedSpaceId);
+  const [signedIn, setSignedIn] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadSessionToken()
+      .then((token) => {
+        if (live) setSignedIn(token ? session : null);
+      })
+      .catch(() => {
+        if (live) setSignedIn(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [session, endpoint]);
+  const grants = useQuery(
+    {
+      ...rpcQuery("permissions/current", undefined, activeSpace ?? undefined),
+      enabled: signedIn !== null && signedIn === session,
+      retry: false,
+    },
+    queryClient,
+  );
   const trustedSites = useTrustedLinkSites();
   const router = useRouter();
   const openPage = useCallback(
@@ -273,7 +298,9 @@ function ChatContentProviders({
         <LinkFaviconsContext.Provider value={linkFavicons}>
           <MermaidDiagramContext.Provider value={MermaidDiagram}>
             <CodeCopyButtonContext.Provider value={CodeCopyButton}>
-              <OpenPageContext.Provider value={openPage}>{children}</OpenPageContext.Provider>
+              <Grants.Provider value={grants.data?.allowed ?? []}>
+                <OpenPageContext.Provider value={openPage}>{children}</OpenPageContext.Provider>
+              </Grants.Provider>
             </CodeCopyButtonContext.Provider>
           </MermaidDiagramContext.Provider>
         </LinkFaviconsContext.Provider>

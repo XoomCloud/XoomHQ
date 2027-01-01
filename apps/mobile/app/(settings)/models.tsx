@@ -38,6 +38,7 @@ import {
 import type { ModelPickerRequest } from "../../lib/models/model-picker-selection";
 import { closeModelPicker, openModelPicker } from "../../lib/models/model-picker-selection";
 import { native, useThemedStyles } from "../../lib/native/native";
+import { useGrants } from "../../lib/query/grants";
 import type { SaveSend } from "../../lib/query/query";
 import { queryClient, rpcQuery, useSave } from "../../lib/query/query";
 import { ACCOUNT_SETTINGS, settingsTarget } from "../../lib/query/settings-target";
@@ -58,6 +59,7 @@ export default function Models() {
   const sideInsets = useSideInsets();
   const styles = useThemedStyles(createModelsStyles);
   const router = useRouter();
+  const canDo = useGrants();
   const { t } = useLingui();
   const me =
     useQuery({ ...rpcQuery("me", undefined, spaceId), enabled: false }, queryClient).data ?? null;
@@ -286,7 +288,7 @@ export default function Models() {
   const firstConnection = isFirstModelConnection(target.scope, me?.needsModel, credentials.length);
   const shared = {
     credentials,
-    providers,
+    providers: canDo("modelConnections") ? providers : [],
     openPicker: pushModelPicker,
     pickerRoute,
     connectRoute,
@@ -317,7 +319,9 @@ export default function Models() {
             {shownError}
           </Text>
         ) : null}
-        {me ? (
+        {me && (!canDo("personalModels") || (firstConnection && !canDo("modelConnections"))) ? (
+          <Text>{t`Ask an Owner to set up your model.`}</Text>
+        ) : me ? (
           <>
             <ModelRoleSettings
               {...shared}
@@ -327,7 +331,7 @@ export default function Models() {
               defaultLabel={firstConnection ? t`Connect a model` : t`Choose a model`}
               onChanged={() => void load()}
             />
-            {me.needsModel ? null : (
+            {!canDo("botModels") || me.needsModel ? null : (
               <SpaceBotsModel bots={bots} spaceId={spaceId} onSwitched={() => load()} />
             )}
             {firstConnection ? null : (
@@ -356,7 +360,7 @@ export default function Models() {
               />
             ) : null}
             {/* Connections are the account's in every Space, so a Space's override lists only its models. */}
-            {target.scope === "account" && !firstConnection ? (
+            {canDo("modelConnections") && target.scope === "account" && !firstConnection ? (
               <ModelProviders
                 catalog={catalog}
                 credentials={credentials}

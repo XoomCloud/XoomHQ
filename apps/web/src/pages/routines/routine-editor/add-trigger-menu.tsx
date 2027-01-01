@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@rakazo/ui-web";
 import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus } from "lucide-react";
+import { useGrants } from "../../../lib/query/grants";
 import { cronFreqLabel } from "../../../lib/routines/cron";
 import type { RoutineDraftState } from "../../../lib/routines/routine-draft";
 import { emptyWatchDraft } from "../../../lib/routines/routine-draft";
@@ -35,6 +36,7 @@ export function AddTriggerMenu({
   webhookConfigured: boolean;
   onEnsureWebhook: () => Promise<void>;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const slackAvailable = messageProviders.includes("slack");
   const slackDisabledReasonId = `${fieldId}-slack-disabled-reason`;
@@ -86,49 +88,50 @@ export function AddTriggerMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <span className="block" title={slackAvailable ? undefined : t`Slack not enabled`}>
-          <DropdownMenuItem
-            disabled={draft.messageProvider === "slack" || !slackAvailable}
-            aria-describedby={slackAvailable ? undefined : slackDisabledReasonId}
-            onClick={() => addMessageProvider("slack")}
-          >
-            <MessageSquare />
-            <Trans>Slack message</Trans>
-          </DropdownMenuItem>
-          {!slackAvailable ? (
-            <span id={slackDisabledReasonId} className="sr-only">
-              <Trans>Slack not enabled</Trans>
+        {canDo("routineTriggers") && (
+          <>
+            {" "}
+            <span className="block" title={slackAvailable ? undefined : t`Slack not enabled`}>
+              <DropdownMenuItem
+                disabled={draft.messageProvider === "slack" || !slackAvailable}
+                aria-describedby={slackAvailable ? undefined : slackDisabledReasonId}
+                onClick={() => addMessageProvider("slack")}
+              >
+                <MessageSquare />
+                <Trans>Slack message</Trans>
+              </DropdownMenuItem>
+              {!slackAvailable ? (
+                <span id={slackDisabledReasonId} className="sr-only">
+                  <Trans>Slack not enabled</Trans>
+                </span>
+              ) : null}
             </span>
-          ) : null}
-        </span>
-
-        <DropdownMenuItem
-          disabled={Boolean(draft.watch) || draft.schedules.length > 0}
-          onClick={() => onChange({ ...draft, watch: emptyWatchDraft(), useComputer: false })}
-        >
-          <Eye />
-          <Trans>When something changes</Trans>
-        </DropdownMenuItem>
-
-        {emailAvailable ? (
-          <DropdownMenuItem
-            disabled={Boolean(draft.emailSenders)}
-            onClick={() => onChange({ ...draft, emailSenders: "owner", useComputer: false })}
-          >
-            <Mail />
-            {t({ message: "Email", context: "routine trigger" })}
-          </DropdownMenuItem>
-        ) : null}
-
-        <DropdownMenuItem disabled={draft.githubEnabled} onClick={() => void addGithub()}>
-          <GitBranch />
-          <Trans>Git event</Trans>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem disabled={draft.webhookEnabled} onClick={() => void addWebhook()}>
-          <Globe />
-          <Trans>Webhook</Trans>
-        </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={Boolean(draft.watch) || draft.schedules.length > 0}
+              onClick={() => onChange({ ...draft, watch: emptyWatchDraft(), useComputer: false })}
+            >
+              <Eye />
+              <Trans>When something changes</Trans>
+            </DropdownMenuItem>
+            {emailAvailable ? (
+              <DropdownMenuItem
+                disabled={Boolean(draft.emailSenders)}
+                onClick={() => onChange({ ...draft, emailSenders: "owner", useComputer: false })}
+              >
+                <Mail />
+                {t({ message: "Email", context: "routine trigger" })}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem disabled={draft.githubEnabled} onClick={() => void addGithub()}>
+              <GitBranch />
+              <Trans>Git event</Trans>
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={draft.webhookEnabled} onClick={() => void addWebhook()}>
+              <Globe />
+              <Trans>Webhook</Trans>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

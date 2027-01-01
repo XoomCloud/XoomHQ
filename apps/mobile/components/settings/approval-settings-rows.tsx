@@ -3,6 +3,7 @@ import type { ApprovalMode } from "@rakazo/contracts";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { native } from "../../lib/native/native";
+import { useGrants } from "../../lib/query/grants";
 import type { ApprovalSettings } from "../../lib/settings/approval-settings";
 import { NativeSymbol } from "../native/native-symbol";
 import { MenuPickerMenu } from "../ui/menu-picker";
@@ -19,6 +20,7 @@ export function ApprovalModeRow({
   leading?: ReactNode;
 }) {
   const { t } = useLingui();
+  const canDo = useGrants();
   const { settings, pending, loadError } = approvals;
   const choices: { key: ApprovalMode; label: string }[] = [
     { key: "never", label: t`Never ask` },
@@ -39,7 +41,7 @@ export function ApprovalModeRow({
           : settings?.mode === "ask"
             ? t`Asks before sending, spending or changing anything in your apps.`
             : undefined;
-  const held = disabled || pending || !settings;
+  const held = !canDo("approvalRules") || disabled || pending || !settings;
   // A failed read, first or on return, may leave the mode out of date, so offer to read it again.
   if (loadError) {
     return (
@@ -56,7 +58,7 @@ export function ApprovalModeRow({
   }
   return (
     <MenuPickerMenu
-      choices={choices}
+      choices={choices.filter((choice) => choice.key === "ask" || canDo("approvalBypass"))}
       disabled={held}
       label={t`Approvals`}
       onChange={(key) => {

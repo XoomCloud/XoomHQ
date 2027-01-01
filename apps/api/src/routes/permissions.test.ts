@@ -117,6 +117,22 @@ describe("deployment user permissions", () => {
       code: "FORBIDDEN",
     });
   });
+  it("honours Disabled for default and managed permissions, even for a lead", async () => {
+    const { lead } = fixture({
+      role: "super",
+      managedSpaceIds: [staff.spaceId],
+      tiers: { personalMcp: "disabled", botProfile: "disabled", personalModels: "disabled" },
+    });
+    const { allowed } = await lead.permissions.current();
+    expect(allowed).not.toContain("personalMcp");
+    expect(allowed).not.toContain("botProfile");
+    expect(allowed).not.toContain("personalModels");
+    expect(allowed).toContain("personalRoutines");
+    expect(allowed).not.toContain("approvalBypass");
+    await expect(lead.bots.update({ botId: "bot", instructions: "test" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
   it("maps personal overrides to the specific setting", () => {
     expect(
       procedurePermissions("spaceSettings/setOverride", { setting: "models" }).permissions,

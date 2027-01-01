@@ -108,6 +108,7 @@ export function useRosterView(
     personal,
     reorder,
     sidebar,
+    allowed: rights.data?.allowed ?? [],
     canJoin: Boolean(rights.data?.allowed.includes("groups")),
   };
 }

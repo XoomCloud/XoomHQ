@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
 import { useThemedStyles } from "../../lib/native/native";
+import { useGrants } from "../../lib/query/grants";
 import { rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { MenuPicker } from "../ui/menu-picker";
@@ -40,7 +41,13 @@ export function ToolPermissions({ tools, slug }: { tools: AppPermissionTool[]; s
     },
   });
   const loadError = permissions.error;
-  const disabled = !snapshot || permissions.isFetching || Boolean(loadError) || change.pending;
+  const canDo = useGrants();
+  const disabled =
+    !canDo("approvalRules") ||
+    !snapshot ||
+    permissions.isFetching ||
+    Boolean(loadError) ||
+    change.pending;
   const mode = snapshot?.mode;
   const labels = {
     default: t`Default`,
@@ -51,7 +58,7 @@ export function ToolPermissions({ tools, slug }: { tools: AppPermissionTool[]; s
   const choices = appToolPermissionChoices(mode).map(({ permission, disabled }) => ({
     key: permission,
     label: labels[permission],
-    disabled,
+    disabled: disabled || (permission === "always_allow" && !canDo("approvalBypass")),
   }));
   const grouped = groupAppPermissionTools(tools);
   const titles = { reads: t`Reads`, other: t`Other actions` };
