@@ -135,6 +135,7 @@ export function ChatContextMenu({
   dialogs,
   openChatSettings,
   ordering,
+  personalPin,
   navigate,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
@@ -147,6 +148,7 @@ export function ChatContextMenu({
   read: Pick<ChatRead, "markBotRead" | "markBotUnread" | "toggleGroupUnread">;
   snooze: SnoozeChat;
   dialogs: ShellDialogsState;
+  personalPin?: (id: string, pinned: boolean) => void;
   ordering?: { up?: () => void; down?: () => void };
   openChatSettings: (kind: "bot" | "group", id: string) => void;
   navigate: (path: string) => void;
@@ -167,6 +169,7 @@ export function ChatContextMenu({
       ordering={ordering}
       onTogglePinned={() => {
         onClose();
+        if (personalPin) return personalPin(chat.id, !chat.pinned);
         const request = bot
           ? rpc.bots.update({ botId: bot.id, pinned: !bot.pinned })
           : rpc.groups.update({

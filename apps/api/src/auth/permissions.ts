@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { AccessProfile, Actor, Permission, RpcPath } from "@rakazo/contracts";
 import { AccessProfileSchema, permits } from "@rakazo/contracts";
-import { readJsonColumn, runAsSystem } from "@rakazo/db";
+import { personalOrOrganizationItemIn, readJsonColumn, runAsSystem } from "@rakazo/db";
 import type { RouterDeps } from "../router.js";
 import { deploymentOwnerKind } from "./admins.js";
 
@@ -96,6 +96,7 @@ const protectedProcedures = {
   ],
   botIdentity: [],
   botProfile: ["bots/restoreInstructions", "botAvatars/createDesigner"],
+  personalRoster: [],
   botRoster: [
     "bots/reorder",
     "botSections/create",
@@ -161,16 +162,15 @@ const protectedProcedures = {
     "pageApps/remove",
   ],
   appGrants: ["mcp/assignments/replace", "mcp/assignments/approve", "mcp/servers/agents"],
+  personalSkills: [],
   skills: [
+    "skills/stop",
     "skills/start",
     "skills/testRun",
     "skills/appendEvent",
     "skills/updateDraft",
     "skills/save",
     "skills/remove",
-    "agentSkills/create",
-    "agentSkills/update",
-    "agentSkills/remove",
   ],
   publishPlugins: ["marketplace/review"],
   personalVault: ["vault/put", "vault/remove", "vault/bots"],
@@ -244,13 +244,8 @@ const protectedProcedures = {
   ],
   approvalRules: ["approvalRules/set", "approvalRules/remove", "autoReview/set"],
   approvalBypass: [],
-  routineEdit: [
-    "routines/create",
-    "routines/update",
-    "routines/remove",
-    "routines/testRun",
-    "threads/sendWithRoutines",
-  ],
+  personalRoutines: ["routines/create"],
+  routineEdit: [],
   routineTriggers: ["routines/mcpEventServers", "routines/mcpEventTypes"],
   keys: ["apiKeys/create", "mcpConsent"],
   accountData: ["export/accountToken"],
@@ -316,6 +311,7 @@ export function procedurePermissions(path: string, input: unknown) {
     (path === "mcp/oauth/begin" && (data.card || data.botId))
   )
     result.push("appGrants");
+  if (path === "agentSkills/create") result.push(data.organization ? "skills" : "personalSkills");
   if (path === "memory/setDefaultScope")
     result.push(data.scope === "account" ? "personalMemory" : "memory");
   if (path === "spaceSettings/setOverride") {
@@ -379,4 +375,63 @@ export function procedurePermissions(path: string, input: unknown) {
       ? data.spaceId
       : undefined;
   return { permissions: result, spaceId: explicitSpace };
+}
+
+// A partial edit can keep existing external triggers. Authorize the saved record too.
+export async function workPermissions(
+  deps: AccessDeps,
+  actor: Actor,
+  path: string,
+  input: unknown,
+): Promise<Permission[]> {
+  if (!permissionsEnabled(deps)) return [];
+  const data = input as { skillId: string; routineId: string; routineIds: string[] };
+  if (path === "agentSkills/update" || path === "agentSkills/remove") {
+    const row = await deps.prisma.agentSkill.findFirst({
+      where: { id: data.skillId, ...personalOrOrganizationItemIn(actor) },
+      select: { userId: true, organizationId: true },
+    });
+    if (!row || (!row.organizationId && row.userId !== actor.userId))
+      throw new ORPCError("NOT_FOUND");
+    return [row.organizationId ? "skills" : "personalSkills"];
+  }
+  if (
+    ![
+      "routines/update",
+      "routines/remove",
+      "routines/testRun",
+      "threads/sendWithRoutines",
+    ].includes(path)
+  )
+    return [];
+  const ids = [
+    ...new Set(path === "threads/sendWithRoutines" ? data.routineIds : [data.routineId]),
+  ];
+  const rows = await deps.prisma.routine.findMany({
+    where: { spaceId: actor.spaceId, id: { in: ids } },
+    select: {
+      userId: true,
+      webhookEnabled: true,
+      githubEnabled: true,
+      emailSenders: true,
+      messageProvider: true,
+      watch: true,
+      computerPromptHash: true,
+    },
+  });
+  if (!ids.length || ids.length !== rows.length) throw new ORPCError("NOT_FOUND");
+  const required = new Set<Permission>();
+  for (const row of rows) {
+    required.add(row.userId === actor.userId ? "personalRoutines" : "routineEdit");
+    if (
+      row.webhookEnabled ||
+      row.githubEnabled ||
+      row.emailSenders !== null ||
+      row.messageProvider ||
+      row.watch ||
+      row.computerPromptHash
+    )
+      required.add("routineTriggers");
+  }
+  return [...required];
 }

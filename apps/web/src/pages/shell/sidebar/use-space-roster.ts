@@ -537,6 +537,8 @@ export function useRosterDrop({
   rpc,
   bots,
   reorderRosterBot,
+  shared,
+  canJoin,
   refreshBots,
   refreshGroupThread,
   activeGroupId,
@@ -544,6 +546,8 @@ export function useRosterDrop({
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
   bots: Bot[];
+  shared: boolean;
+  canJoin: boolean;
   reorderRosterBot: SpaceRoster["reorderRosterBot"];
   refreshBots: () => Promise<void>;
   refreshGroupThread: (groupId: string) => Promise<ThreadSnapshot>;
@@ -556,9 +560,15 @@ export function useRosterDrop({
   // Drags only act on bots of the active space; other spaces are read-only here.
   const draggedBot = draggedBotId ? bots.find((bot) => bot.id === draggedBotId) : undefined;
   const rosterDropAction = useCallback(
-    (target: RosterDropTarget, sameList: boolean) =>
-      draggedBot ? resolveRosterDrop({ dragged: draggedBot, target, sameList }) : null,
-    [draggedBot],
+    (target: RosterDropTarget, sameList: boolean) => {
+      const action = draggedBot
+        ? resolveRosterDrop({ dragged: draggedBot, target, sameList })
+        : null;
+      if ((action?.action === "move" && !shared) || (action?.action === "join" && !canJoin))
+        return null;
+      return action;
+    },
+    [draggedBot, shared, canJoin],
   );
   const applyRosterDrop = useCallback(
     (target: RosterDropTarget, sameList: boolean, groupBotIds: string[]) => {

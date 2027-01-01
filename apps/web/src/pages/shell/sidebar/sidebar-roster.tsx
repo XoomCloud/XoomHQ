@@ -73,6 +73,8 @@ export function SidebarRoster({
   setDraggedBotId,
   chatMenu,
   reorderRosterBot,
+  shared,
+  canOrder,
   refreshBots,
   activeSnapshot,
   threads,
@@ -102,6 +104,8 @@ export function SidebarRoster({
   draggedBotId: string | null;
   setDraggedBotId: (id: string | null) => void;
   chatMenu: ChatMenuState;
+  shared: boolean;
+  canOrder: boolean;
   reorderRosterBot: (sourceId: string, targetId: string, groupBotIds: string[]) => void;
   refreshBots: () => Promise<void>;
   activeSnapshot: ThreadSnapshot | null;
@@ -158,7 +162,8 @@ export function SidebarRoster({
             ? botSections
             : (spaces.find((space) => space.id === group.spaceId)?.botSections ?? []);
         const sectionIndex = sections.findIndex((item) => item.id === group.sectionId);
-        const section = sections[sectionIndex];
+        const section =
+          shared && group.spaceId === bootstrapMe?.spaceId ? sections[sectionIndex] : undefined;
         const canReorderSection = Boolean(section) && sections.length > 1 && !sectionOrder.pending;
         const previousSection = sections[sectionIndex - 1];
         const nextSection = sections[sectionIndex + 1];
@@ -432,7 +437,7 @@ export function SidebarRoster({
                 const chatTrigger = (
                   <ContextMenuTrigger
                     render={<button type="button" />}
-                    draggable={item.kind === "bot" && rowDropTarget !== null}
+                    draggable={canOrder && item.kind === "bot" && rowDropTarget !== null}
                     data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
                     data-roster-unread={item.chat.unread ? "true" : undefined}
                     data-roster-error={rowError && (compact || mini || tiles) ? "true" : undefined}
@@ -481,6 +486,7 @@ export function SidebarRoster({
                     onKeyDown={(event) => {
                       if (
                         item.kind !== "bot" ||
+                        !canOrder ||
                         !event.altKey ||
                         (event.key !== "ArrowUp" && event.key !== "ArrowDown")
                       )

@@ -25,6 +25,15 @@ function fixture(profile: AccessProfile | null = null) {
   const router = createRouter({
     env: { supportAdmin: { email: support.email, verify }, adminEmails: [staff.email] },
     prisma: {
+      routine: {
+        findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+          where.id.in.map((id) => ({
+            userId: id === "other" ? "other" : staff.userId,
+            emailSenders: null,
+            webhookEnabled: id === "hook",
+          })),
+      },
+      agentSkill: { findFirst: async () => ({ organizationId: "org", userId: null }) },
       space: { findUnique: async () => null },
       user: {
         findUnique,
@@ -64,14 +73,17 @@ describe("deployment user permissions", () => {
       canGrantOwner: false,
       allowed: [
         "botIdentity",
+        "personalRoster",
         "personalModels",
         "personalVault",
         "personalMemory",
         "approvedApps",
         "personalMcp",
         "appGrants",
+        "personalSkills",
         "voiceProvider",
         "approvalRules",
+        "personalRoutines",
       ],
     });
     await expect(lead.models.rename({ credentialId: "test", label: "Work" })).rejects.toMatchObject(
@@ -79,6 +91,32 @@ describe("deployment user permissions", () => {
     );
   });
 
+  it("separates own work from shared skills and protected routines", async () => {
+    expect(procedurePermissions("agentSkills/create", {}).permissions).toEqual(["personalSkills"]);
+    expect(procedurePermissions("agentSkills/create", { organization: true }).permissions).toEqual([
+      "skills",
+    ]);
+    expect(procedurePermissions("routines/create", {}).permissions).toEqual(["personalRoutines"]);
+    expect(procedurePermissions("routines/create", { useComputer: true }).permissions).toContain(
+      "routineTriggers",
+    );
+    const { lead } = fixture();
+    await expect(lead.agentSkills.remove({ skillId: "team" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(lead.routines.remove({ routineId: "other" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(lead.routines.update({ routineId: "hook", active: true })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(lead.routines.testRun({ routineId: "other" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(lead.bots.reorder({ botIds: ["one", "two"] })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
   it("maps personal overrides to the specific setting", () => {
     expect(
       procedurePermissions("spaceSettings/setOverride", { setting: "models" }).permissions,
