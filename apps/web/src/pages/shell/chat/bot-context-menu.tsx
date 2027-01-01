@@ -87,50 +87,50 @@ export function BotContextMenu({
       aria-label={t`Actions for ${bot.name}`}
       className="max-h-[min(420px,calc(100vh-16px))] w-[264px] overflow-y-auto"
     >
+      {can("botRoster") || can("personalRoster") ? (
+        <ContextMenuItem onClick={onTogglePinned}>
+          <Pin />
+          {bot.pinned ? t`Unpin` : t`Pin`}
+        </ContextMenuItem>
+      ) : null}
       {can("botRoster") ? (
-        <>
-          <ContextMenuItem onClick={onTogglePinned}>
-            <Pin />
-            {bot.pinned ? t`Unpin` : t`Pin`}
-          </ContextMenuItem>
-          <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <Folder />
-              {t`Move to`}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="max-h-[min(420px,calc(100vh-16px))] min-w-[180px] overflow-y-auto">
-              {sections.map((section) => (
-                <ContextMenuItem key={section.id} onClick={() => onMoveToSection(section.id)}>
-                  <Folder />
-                  <span dir="auto">{section.name}</span>
-                  {bot.sectionId === section.id ? <Check className="ms-auto" /> : null}
-                </ContextMenuItem>
-              ))}
-              <ContextMenuItem onClick={() => onMoveToSection(null)}>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <Folder />
+            {t`Move to`}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="max-h-[min(420px,calc(100vh-16px))] min-w-[180px] overflow-y-auto">
+            {sections.map((section) => (
+              <ContextMenuItem key={section.id} onClick={() => onMoveToSection(section.id)}>
                 <Folder />
-                {t`Unassigned`}
-                {bot.sectionId === null ? <Check className="ms-auto" /> : null}
+                <span dir="auto">{section.name}</span>
+                {bot.sectionId === section.id ? <Check className="ms-auto" /> : null}
               </ContextMenuItem>
-              <ContextMenuSeparator />
-              <ContextMenuItem onClick={onCreateSection}>
-                <FolderPlus />
-                {t`New section`}
+            ))}
+            <ContextMenuItem onClick={() => onMoveToSection(null)}>
+              <Folder />
+              {t`Unassigned`}
+              {bot.sectionId === null ? <Check className="ms-auto" /> : null}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem onClick={onCreateSection}>
+              <FolderPlus />
+              {t`New section`}
+            </ContextMenuItem>
+            {bot.sectionId && onRenameSection ? (
+              <ContextMenuItem onClick={() => onRenameSection(bot.sectionId!)}>
+                <Pencil />
+                {t`Rename section`}
               </ContextMenuItem>
-              {bot.sectionId && onRenameSection ? (
-                <ContextMenuItem onClick={() => onRenameSection(bot.sectionId!)}>
-                  <Pencil />
-                  {t`Rename section`}
-                </ContextMenuItem>
-              ) : null}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-        </>
+            ) : null}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
       ) : null}
       <ContextMenuItem onClick={onToggleUnread}>
         {bot.unread ? <BellDot /> : <Bell />}
         {bot.unread ? t`Mark as Read` : t`Mark as Unread`}
       </ContextMenuItem>
-      {can("botRoster") && ordering ? (
+      {(can("botRoster") || can("personalRoster")) && ordering ? (
         <>
           <ContextMenuItem disabled={!ordering.up} onClick={ordering.up}>
             <ArrowUp />

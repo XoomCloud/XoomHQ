@@ -56,6 +56,7 @@ import { AppOverlays, SettingsOverlays } from "./shell/shell-overlays";
 import { isApplePlatform } from "./shell/shell-shortcuts";
 import { ShellSidePanel } from "./shell/side-panel";
 import { ArchivedChats } from "./shell/sidebar/archived-chats";
+import { useRosterView } from "./shell/sidebar/personal-roster";
 import { ShellSidebar } from "./shell/sidebar/shell-sidebar";
 import { BotsSidebarLayout } from "./shell/sidebar/sidebar-layout";
 import { SidebarRoster } from "./shell/sidebar/sidebar-roster";
@@ -65,7 +66,6 @@ import { useMobileSidebar } from "./shell/sidebar/use-mobile-sidebar";
 import { useOpenBotThreads } from "./shell/sidebar/use-open-bot-threads";
 import { useSidebarExpansion } from "./shell/sidebar/use-sidebar-expansion";
 import { useSidebarSearch } from "./shell/sidebar/use-sidebar-search";
-import { useSidebarView } from "./shell/sidebar/use-sidebar-view";
 import { useSnoozeClock } from "./shell/sidebar/use-snooze-clock";
 import {
   useRosterDrop,
@@ -193,17 +193,8 @@ function SpaceShell({
   const [panelCoversChat, setPanelCoversChat] = useState(false);
   const [panelOverlays, setPanelOverlays] = useState(false);
   const pages = usePagesForChat();
-  const sidebar = useSidebarView({
-    userId,
-    isMobile: isMobileSidebar,
-    bootstrapMe,
-    spaces,
-    bots,
-    groups,
-    botSections,
-    searchQuery: search.query,
-    now: snoozeNow,
-  });
+  const layout = useRosterView(queries, roster, userId, isMobileSidebar, search.query, snoozeNow);
+  const { shared, personal, reorder, sidebar, canJoin } = layout;
   const { inGroup, routeChat, active, activeGroup, activeBotId, activeGroupId, userBubble } =
     useActiveChat({ botId, groupId, startChat, bots, groups, now: snoozeNow });
   const selectBot = useCallback(
@@ -552,8 +543,10 @@ function SpaceShell({
   });
   const rosterDrop = useRosterDrop({
     rpc,
-    bots,
-    reorderRosterBot: roster.reorderRosterBot,
+    bots: personal.bots,
+    shared,
+    canJoin,
+    reorderRosterBot: reorder,
     refreshBots,
     refreshGroupThread: (id) => refreshGroupThreadRef.current(id),
     activeGroupId,
@@ -616,11 +609,12 @@ function SpaceShell({
     await bestEffort("refresh bots after creating one", refreshBots());
   }
   const chatMenu = useChatMenu({
-    bots,
-    groups,
+    bots: personal.bots,
+    groups: personal.groups,
+    personalPin: personal.pin,
     rpc,
     sections: botSections,
-    reorderBot: roster.reorderRosterBot,
+    reorderBot: reorder,
     spaceId: bootstrapMe?.spaceId,
     refreshBots,
     read,
@@ -703,7 +697,9 @@ function SpaceShell({
             draggedBotId={rosterDrop.draggedBotId}
             setDraggedBotId={rosterDrop.setDraggedBotId}
             chatMenu={chatMenu}
-            reorderRosterBot={roster.reorderRosterBot}
+            reorderRosterBot={reorder}
+            shared={shared}
+            canOrder={shared || Boolean(personal.pin)}
             refreshBots={refreshBots}
             activeSnapshot={activeSnapshot}
             threads={openThreads}

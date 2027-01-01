@@ -243,7 +243,7 @@ export function routinesRoutes(ctx: RouterContext) {
         });
         if (!existing) throw new ORPCError("NOT_FOUND");
         // A routine runs with its owner's accounts, so only they change what it does. Anyone in
-        // the Space may still turn it on or off, which keeps it theirs.
+        // the Space with management permission can still toggle it.
         if (existing.userId !== context.actor.userId) {
           const { routineId: _routineId, active: _active, ...changes } = input;
           if (Object.values(changes).some((value) => value !== undefined)) {
@@ -557,7 +557,7 @@ export function routinesRoutes(ctx: RouterContext) {
         return await routineView(deps, context.actor, row, new Map([[bot.id, bot.userId]]));
       }),
       remove: authed.routines.remove.handler(async ({ context, input }) => {
-        // Any member can delete a routine, as they can turn it off.
+        // Membership and permission to remove this routine were checked by the router.
         const existing = await deps.prisma.routine.findFirst({
           where: { id: input.routineId, spaceId: context.actor.spaceId },
         });

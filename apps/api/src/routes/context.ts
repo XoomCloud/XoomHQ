@@ -64,7 +64,7 @@ import {
   runAsTenant,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
-import { assertPermissions, procedurePermissions } from "../auth/permissions.js";
+import { assertPermissions, procedurePermissions, workPermissions } from "../auth/permissions.js";
 import { procedureSecurityEvent } from "../auth/security-audit.js";
 import { createAgentImportServices } from "../bots/agent-import-services.js";
 import { createAgentSkillsService } from "../bots/agent-skills.js";
@@ -654,6 +654,7 @@ export function createRouterContext(deps: RouterDeps) {
     const delegated = context.supportSettingsProcedure === procedurePath;
     if (!delegated) {
       const { permissions, spaceId } = procedurePermissions(procedurePath, input);
+      permissions.push(...(await workPermissions(deps, context.actor, procedurePath, input)));
       await assertPermissions(deps, context.actor, permissions, spaceId);
     }
     const result = await next();
