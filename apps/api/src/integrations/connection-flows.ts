@@ -37,6 +37,7 @@ import {
   runAsSystem,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { assertPermissions } from "../auth/permissions.js";
 import { connectionCreatedEvent } from "../auth/security-audit.js";
 import type { RouterDeps } from "../router.js";
 import {
@@ -544,6 +545,7 @@ export async function revokeConnection(
 ) {
   const snapshot = await findManagedConnection(deps.prisma, context.actor, input.connectionId);
   const organizationId = snapshot?.organizationId ?? undefined;
+  if (snapshot?.organizationId) await assertPermissions(deps, context.actor, ["externalAccess"]);
   const owner = connectionFlowOwner(context.actor, organizationId);
   const owned = connectionOwnerWhere(owner);
   // Prepared before the transaction, so the provider call inside it reads nothing from the pool.

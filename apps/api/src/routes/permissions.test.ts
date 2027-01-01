@@ -1,6 +1,7 @@
 import { createRouterClient } from "@orpc/server";
 import type { AccessProfile } from "@rakazo/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { procedurePermissions } from "../auth/permissions.js";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
 
@@ -61,13 +62,46 @@ describe("deployment user permissions", () => {
       enabled: true,
       owner: false,
       canGrantOwner: false,
-      allowed: ["botIdentity", "personalMcp", "appGrants", "voiceProvider", "approvalRules"],
+      allowed: [
+        "botIdentity",
+        "personalModels",
+        "personalVault",
+        "personalMemory",
+        "approvedApps",
+        "personalMcp",
+        "appGrants",
+        "voiceProvider",
+        "approvalRules",
+      ],
     });
     await expect(lead.models.rename({ credentialId: "test", label: "Work" })).rejects.toMatchObject(
       { code: "FORBIDDEN" },
     );
   });
 
+  it("maps personal overrides to the specific setting", () => {
+    expect(
+      procedurePermissions("spaceSettings/setOverride", { setting: "models" }).permissions,
+    ).toEqual(["personalModels"]);
+    expect(
+      procedurePermissions("spaceSettings/setOverride", { setting: "voice" }).permissions,
+    ).toEqual(["voiceProvider"]);
+    expect(procedurePermissions("memory/setDefaultScope", { scope: "space" }).permissions).toEqual([
+      "memory",
+    ]);
+    expect(
+      procedurePermissions("memory/setDefaultScope", { scope: "account" }).permissions,
+    ).toEqual(["personalMemory"]);
+  });
+  it("separates private choices from shared settings and secret disclosure", async () => {
+    const { lead } = fixture();
+    await expect(lead.bots.update({ botId: "bot", thinkingLevel: "high" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(lead.vault.reveal({ name: "example" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
   it("loads a member's own MCP assignments without managing the Space", async () => {
     await expect(fixture().lead.mcp.assignments.all()).resolves.toEqual([]);
   });

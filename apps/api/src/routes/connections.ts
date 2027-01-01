@@ -24,6 +24,7 @@ import {
   recordSecurityEvent,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import { assertPermissions } from "../auth/permissions.js";
 import { connectionCreatedEvent } from "../auth/security-audit.js";
 import {
   completeConnection,
@@ -305,6 +306,7 @@ export function connectionsRoutes(ctx: RouterContext) {
           .$transaction(async (tx) => {
             const existing = await findManagedConnection(tx, actor, input.connectionId);
             if (!existing) throw new IsolationError();
+            if (existing.organizationId) await assertPermissions(deps, actor, ["externalAccess"]);
             return tx.connection.update({
               where: { id: existing.id },
               data: { displayName: input.displayName },

@@ -86,7 +86,7 @@ const protectedProcedures = {
     "spaces/invites/cancel",
   ],
   spaceDelete: ["spaces/remove"],
-  spaceSettings: ["spaces/rename", "spaceSettings/setOverride"],
+  spaceSettings: ["spaces/rename"],
   botCreate: [
     "bots/create",
     "bots/createFromTemplate",
@@ -107,7 +107,8 @@ const protectedProcedures = {
   clearShared: ["threads/clear"],
   botDelete: ["bots/remove", "groups/remove"],
   groups: ["groups/create", "groups/duplicate"],
-  botModels: [
+  botModels: [],
+  personalModels: [
     "models/setRole",
     "models/setDefault",
     "models/setBackups",
@@ -137,7 +138,6 @@ const protectedProcedures = {
     "connections/complete",
     "connections/rename",
     "connections/revoke",
-    "integrationSetup/save",
   ],
   personalMcp: [
     "mcp/servers/create",
@@ -152,6 +152,7 @@ const protectedProcedures = {
     "mcp/oauth/disconnect",
   ],
   customApps: [
+    "integrationSetup/save",
     "mcp/servers/createForOrganization",
     "capabilities/install",
     "capabilities/remove",
@@ -172,11 +173,9 @@ const protectedProcedures = {
     "agentSkills/remove",
   ],
   publishPlugins: ["marketplace/review"],
+  personalVault: ["vault/put", "vault/remove", "vault/bots"],
   vault: [
-    "vault/put",
-    "vault/remove",
     "vault/import",
-    "vault/bots",
     "botSecrets/put",
     "botSecrets/remove",
     "agentSecrets/put",
@@ -197,7 +196,8 @@ const protectedProcedures = {
     "organizations/vault/setAgents",
     "organizations/vault/remove",
   ],
-  memory: ["memory/update", "memory/remove", "memory/setDefaultScope"],
+  personalMemory: [],
+  memory: [],
   memoryProvider: ["memory/connectProvider", "memory/updateProvider", "memory/disconnectProvider"],
   voice: [],
   voiceProvider: ["voice/connect", "voice/disconnect", "voice/setVoice", "voice/setSpeechModel"],
@@ -316,6 +316,22 @@ export function procedurePermissions(path: string, input: unknown) {
     (path === "mcp/oauth/begin" && (data.card || data.botId))
   )
     result.push("appGrants");
+  if (path === "memory/setDefaultScope")
+    result.push(data.scope === "account" ? "personalMemory" : "memory");
+  if (path === "spaceSettings/setOverride") {
+    // These copies are keyed by both member and Space. Renaming a Space remains separate.
+    result.push(
+      data.setting === "credentials"
+        ? "personalVault"
+        : data.setting === "voice"
+          ? "voiceProvider"
+          : data.setting === "models"
+            ? "personalModels"
+            : data.setting === "confirmations"
+              ? "approvalRules"
+              : "spaceSettings",
+    );
+  }
   if (path === "bots/update" || path === "groups/update") {
     const edits = new Set<Permission>();
     for (const [field, value] of Object.entries(data)) {

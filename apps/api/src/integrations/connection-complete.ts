@@ -16,6 +16,7 @@ import type { Actor } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import { IsolationError, ProviderTransactionBusyError, recordSecurityEvent } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { assertPermissions } from "../auth/permissions.js";
 import { connectionCreatedEvent } from "../auth/security-audit.js";
 import type { RouterDeps } from "../router.js";
 import {
@@ -45,6 +46,7 @@ export async function completeConnection(
   const existing = await findManagedConnection(deps.prisma, context.actor, input.connectionId);
   if (!existing) throw new IsolationError();
   const organizationId = existing.organizationId ?? undefined;
+  if (existing.organizationId) await assertPermissions(deps, context.actor, ["externalAccess"]);
   const owner = connectionFlowOwner(context.actor, organizationId);
   const owned = connectionOwnerWhere(owner);
   const connector = deps.connectors.managed(existing.connectorId);

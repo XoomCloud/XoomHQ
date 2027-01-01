@@ -35,7 +35,9 @@ export function usePermissionGroups(): {
     {
       title: t`Models, memory and voice`,
       permissions: [
-        ["botModels", t`Choose models and fallbacks`],
+        ["personalModels", t`Choose personal models and thinking levels`],
+        ["personalMemory", t`Manage personal memory`],
+        ["botModels", t`Choose shared bot models`],
         ["modelConnections", t`Manage model connections`],
         ["modelPolicy", t`Manage shared models and deployment defaults`],
         ["memory", t`Edit memory notes and defaults`],
@@ -53,7 +55,8 @@ export function usePermissionGroups(): {
         ["appGrants", t`Manage bot access to apps`],
         ["skills", t`Create, edit and remove skills`],
         ["publishPlugins", t`Review marketplace submissions`],
-        ["vault", t`Add or remove vault entries and bot secrets`],
+        ["personalVault", t`Manage personal vault entries`],
+        ["vault", t`Import credentials and manage bot secrets`],
         ["revealSecrets", t`Reveal secrets and manage the organization vault`],
         ["messaging", t`Manage messaging connections`],
         ["externalAccess", t`Manage external access, invitations and bot webhooks`],
