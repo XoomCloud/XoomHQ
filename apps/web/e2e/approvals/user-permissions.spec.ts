@@ -54,7 +54,10 @@ test("an Owner edits a user's role, managed Space and individual permission", as
   await page.getByRole("option", { name: "Super User", exact: true }).click();
   await page.getByRole("switch", { name: "Operations" }).click();
   await page.getByRole("combobox", { name: "Organize bots and sections" }).click();
-  await page.getByRole("option", { name: "Standard", exact: true }).click();
+  await page.getByRole("option", { name: "Disabled", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Organize bots and sections" })).toContainText(
+    "Disabled",
+  );
   const saved = page.waitForResponse("**/rpc/permissions/save");
   await page.getByRole("button", { name: "Save permissions" }).click();
   expect((await saved).ok()).toBe(true);
@@ -62,7 +65,7 @@ test("an Owner edits a user's role, managed Space and individual permission", as
   expect(profile).toEqual({
     role: "super",
     managedSpaceIds: ["operations"],
-    tiers: { botRoster: "standard" },
+    tiers: { botRoster: "disabled" },
   });
   await page.getByLabel("Find a user").scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "user-permissions");
