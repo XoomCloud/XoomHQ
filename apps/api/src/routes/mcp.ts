@@ -70,6 +70,8 @@ export function mcpRoutes(ctx: RouterContext) {
     actor: Actor,
     input: { botId: string; serverId: string; threadId?: string; messageId?: string },
   ) {
+    // OAuth may finish after the user's access changed.
+    await assertPermissions(deps, actor, ["appGrants"]);
     const row = await resolveMcpApprovalCards(
       onboardingDeps,
       actor,

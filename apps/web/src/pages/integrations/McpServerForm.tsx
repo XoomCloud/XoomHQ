@@ -76,7 +76,7 @@ function envName(value: string): string {
 
 export function emptyMcpServerDraft(transport: McpTransport): McpServerDraft {
   return {
-    access: { allBots: true, botIds: [] },
+    access: { allBots: false, botIds: [] },
     organization: false,
     transport,
     name: "",

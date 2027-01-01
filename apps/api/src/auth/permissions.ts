@@ -159,7 +159,7 @@ const protectedProcedures = {
     "pageApps/install",
     "pageApps/remove",
   ],
-  appGrants: ["mcp/assignments/replace", "mcp/assignments/all", "mcp/assignments/approve"],
+  appGrants: ["mcp/assignments/replace", "mcp/assignments/approve", "mcp/servers/agents"],
   skills: [
     "skills/start",
     "skills/testRun",
@@ -209,7 +209,6 @@ const protectedProcedures = {
     "messaging/installations/remove",
   ],
   externalAccess: [
-    "externalConversations/answer",
     "externalConversations/updatePolicy",
     "messaging/channels/respond",
     "messaging/connections/respond",
@@ -305,9 +304,18 @@ export function procedurePermissions(path: string, input: unknown) {
         data.enabled === true ||
         data.mode === "never" ||
         data.mode === "auto")) ||
-    (path === "threads/answer" && (data.answer === "always" || data.answer === "always_allow"))
+    ((path === "threads/answer" || path === "externalConversations/answer") &&
+      (data.answer === "always" || data.answer === "always_allow"))
   )
     result.push("approvalBypass");
+  if (
+    path === "mcp/servers/create" ||
+    path === "mcp/servers/createForBots" ||
+    path === "mcp/servers/save" ||
+    path === "mcp/servers/connect" ||
+    (path === "mcp/oauth/begin" && (data.card || data.botId))
+  )
+    result.push("appGrants");
   if (path === "bots/update" || path === "groups/update") {
     const edits = new Set<Permission>();
     for (const [field, value] of Object.entries(data)) {

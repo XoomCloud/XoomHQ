@@ -77,7 +77,11 @@ async function threadsForDecision(
     where: {
       id: input.threadId,
       spaceId: actor.spaceId,
-      OR: [{ botId: input.botId }, { group: { members: { some: { botId: input.botId } } } }],
+      OR: [
+        { botId: input.botId },
+        { conversationBotId: input.botId },
+        { group: { members: { some: { botId: input.botId } } } },
+      ],
     },
     select: { id: true, botId: true },
   });
@@ -110,7 +114,11 @@ async function threadsForBot(
   return db.thread.findMany({
     where: {
       spaceId: actor.spaceId,
-      OR: [{ botId }, { groupId: { not: null }, messages: { some: { botId } } }],
+      OR: [
+        { botId },
+        { conversationBotId: botId },
+        { groupId: { not: null }, messages: { some: { botId } } },
+      ],
     },
     select: { id: true, botId: true },
   });
@@ -321,6 +329,7 @@ export async function queueMcpConnectedRun(
       spaceId: actor.spaceId,
       OR: [
         { botId: input.botId },
+        { conversationBotId: input.botId },
         { group: { archivedAt: null, members: { some: { botId: input.botId } } } },
       ],
     },

@@ -37,6 +37,7 @@ function fixture(profile: AccessProfile | null = null) {
         ],
       },
       userModelCredential: { updateMany },
+      botMcpServer: { findMany: async () => [] },
     },
     events: {},
   } as unknown as RouterDeps);
@@ -60,13 +61,26 @@ describe("deployment user permissions", () => {
       enabled: true,
       owner: false,
       canGrantOwner: false,
-      allowed: ["botIdentity", "personalMcp", "voiceProvider"],
+      allowed: ["botIdentity", "personalMcp", "appGrants", "voiceProvider", "approvalRules"],
     });
     await expect(lead.models.rename({ credentialId: "test", label: "Work" })).rejects.toMatchObject(
       { code: "FORBIDDEN" },
     );
   });
 
+  it("loads a member's own MCP assignments without managing the Space", async () => {
+    await expect(fixture().lead.mcp.assignments.all()).resolves.toEqual([]);
+  });
+  it("keeps standing approvals restricted on both conversation routes", async () => {
+    const { lead } = fixture();
+    const card = { runId: "run", messageId: "msg", answer: "always" };
+    await expect(lead.threads.answer({ ...card, botId: "bot" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    await expect(
+      lead.externalConversations.answer({ ...card, externalConversationId: "chat" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
   it("keeps bot instructions restricted even when a Standard user edits its appearance", async () => {
     const { lead } = fixture();
     await expect(

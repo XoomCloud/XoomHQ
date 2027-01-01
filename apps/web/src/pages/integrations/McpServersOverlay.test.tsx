@@ -795,7 +795,7 @@ it("keeps the first server's form open until saving it has finished", async () =
     headerKeys: [],
   } as McpServer;
   mocks.list.mockReset().mockResolvedValueOnce([]).mockResolvedValue([created]);
-  mocks.create.mockReset().mockResolvedValue(created);
+  mocks.createForBots.mockReset().mockResolvedValue(created);
   mocks.test.mockReset().mockResolvedValue(created);
   let releaseBots = () => {};
   access.bots
@@ -961,7 +961,7 @@ it("adds a server for chosen bots in one call that an older API refuses", async 
     await act(async () => addServer?.click());
     await vi.waitFor(() =>
       expect(mocks.createForBots).toHaveBeenCalledWith(
-        expect.objectContaining({ botIds: ["bot_2"] }),
+        expect.objectContaining({ botIds: ["bot_1"] }),
       ),
     );
     // The form closes once the save has finished, with no error.
