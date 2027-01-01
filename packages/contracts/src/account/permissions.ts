@@ -2,7 +2,7 @@ import { oc } from "@orpc/contract";
 import * as z from "zod";
 import { Id } from "../ids.js";
 
-export const PermissionTierSchema = z.enum(["standard", "super", "admin"]);
+export const PermissionTierSchema = z.enum(["standard", "super", "admin", "disabled"]);
 export type PermissionTier = z.infer<typeof PermissionTierSchema>;
 export const StaffRoleSchema = z.enum(["standard", "super", "owner"]);
 
@@ -165,6 +165,7 @@ export function permits(profile: AccessProfile, spaceId: string, permission: Per
   if (profile.role === "owner") return false;
   const policy = permissionPolicy[permission];
   const tier = profile.tiers[permission] ?? profile.role;
+  if (tier === "disabled") return false;
   if (policy === "standard") return true;
   // Preserve explicit restrictions recorded before personal self-service.
   if (policy === "personal") return profile.tiers[permission] !== "standard";

@@ -24,6 +24,7 @@ import {
 } from "@rakazo/ui-web";
 import { Check, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
+import { useGrants } from "../../lib/query/grants";
 import type { RpcClient } from "../../lib/query/rpc";
 import { rpc as selectedSpaceRpc } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
@@ -173,13 +174,21 @@ function PromptAskCard({
   const answered = block.status === "answered" || acceptedAnswer !== undefined;
   const answeredQuestion = answered && isQuestionAskBlock(block);
   const displayedAnswer = block.status === "answered" ? block.answer : acceptedAnswer;
+  const canDo = useGrants();
   const approvalActions = isApprovalAskBlock(block) ? block.actions : undefined;
   // The import option opens the importer instead of answering, so it has no place once answered.
-  const askActions = block.actions?.filter(
-    (action) =>
-      action.id !== AGENT_IMPORT_ASK_ACTION_ID ||
-      (onOpenAgentImport && block.status !== "answered"),
-  );
+  const askActions = block.actions
+    ?.filter(
+      (action) =>
+        answered ||
+        canDo("approvalBypass") ||
+        (action.id !== "always" && action.id !== "always_allow"),
+    )
+    .filter(
+      (action) =>
+        action.id !== AGENT_IMPORT_ASK_ACTION_ID ||
+        (onOpenAgentImport && block.status !== "answered"),
+    );
   const displayActions = block.instructionUpdate
     ? askActions?.flatMap((action) =>
         action.id === "allow" ? [action, { id: "edit", label: t`Edit` }] : [action],

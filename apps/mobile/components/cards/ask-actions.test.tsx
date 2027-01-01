@@ -43,6 +43,7 @@ vi.mock("../native/native-action-button", () => ({
     createElement("button", { type: "button" }, label),
 }));
 
+import { Grants } from "../../lib/query/grants";
 import { AskActions } from "./AskActions";
 
 let root: Root;
@@ -72,6 +73,14 @@ it("offers Always allow only when the approval card does", async () => {
   const labels = () => [...container.querySelectorAll("button")].map((item) => item.textContent);
   await show(actions);
   expect(labels()).toEqual(["Allow once", "Always allow this tool", "Deny"]);
+  await act(async () =>
+    root.render(
+      <Grants.Provider value={["approvalRules"]}>
+        <AskActions actions={actions} approval onAnswer={async () => undefined} />
+      </Grants.Provider>,
+    ),
+  );
+  expect(labels()).toEqual(["Allow once", "Deny"]);
   await show(actions.filter((action) => action.id !== "always"));
   expect(labels()).toEqual(["Allow once", "Deny"]);
 });

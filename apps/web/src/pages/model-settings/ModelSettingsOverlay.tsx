@@ -34,6 +34,7 @@ import { Notice } from "../../components/Notice";
 import { SettingsPageHeader } from "../../components/settings/SettingsPageHeader";
 import { SettingsCard } from "../../components/settings/SettingsRows";
 import type { ModelCredential } from "../../lib/models/model-auth";
+import { useGrants } from "../../lib/query/grants";
 import { useSpaceQueries } from "../../lib/query/query";
 import { CompatibleModelFields } from "./compatible-model-fields";
 import { CompatibleKeyInput, ConnectionControls } from "./connection-controls";
@@ -66,6 +67,7 @@ export function ModelSettingsOverlay({
    */
   scope: SettingsScope;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const model = useModelSettings(onClose, scope);
   const {
@@ -367,7 +369,11 @@ export function ModelSettingsOverlay({
           {error}
         </Notice>
       ) : null}
-      {me && !loading ? (
+      {me &&
+      !loading &&
+      (!canDo("personalModels") || (firstConnection && !canDo("modelConnections"))) ? (
+        <p className="text-body-sm text-muted-foreground">{t`Ask an Owner to set up your model.`}</p>
+      ) : me && !loading ? (
         <>
           <ModelRoleSettings
             userId={me.userId}
@@ -377,11 +383,23 @@ export function ModelSettingsOverlay({
             title={t`Main model`}
             hideHeading={firstConnection}
             defaultLabel={firstConnection ? t`Connect a model` : t`Choose a model`}
-            providers={providers}
+            providers={canDo("modelConnections") ? providers : []}
             providerLabel={providerLabel}
-            onConnect={(next, intent) => openConnection(next, intent, null, "main")}
-            onManage={(_id, credentialId) => openProvider(credentialId)}
-            onManageModel={(choice) => openModel(choice.credentialId, choice.modelId, null)}
+            onConnect={
+              canDo("modelConnections")
+                ? (next, intent) => openConnection(next, intent, null, "main")
+                : undefined
+            }
+            onManage={
+              canDo("modelConnections")
+                ? (_id, credentialId) => openProvider(credentialId)
+                : undefined
+            }
+            onManageModel={
+              canDo("modelConnections")
+                ? (choice) => openModel(choice.credentialId, choice.modelId, null)
+                : undefined
+            }
             panel={connectionAt === "main" ? panelFor(true) : null}
             thinking
             onChanged={() => void refresh()}
@@ -414,11 +432,23 @@ export function ModelSettingsOverlay({
               modelRole="approval"
               title={t`Approval model`}
               defaultLabel={t`Choose a model`}
-              providers={providers}
+              providers={canDo("modelConnections") ? providers : []}
               providerLabel={providerLabel}
-              onConnect={(next, intent) => openConnection(next, intent, null, "approval")}
-              onManage={(_id, credentialId) => openProvider(credentialId)}
-              onManageModel={(choice) => openModel(choice.credentialId, choice.modelId, null)}
+              onConnect={
+                canDo("modelConnections")
+                  ? (next, intent) => openConnection(next, intent, null, "approval")
+                  : undefined
+              }
+              onManage={
+                canDo("modelConnections")
+                  ? (_id, credentialId) => openProvider(credentialId)
+                  : undefined
+              }
+              onManageModel={
+                canDo("modelConnections")
+                  ? (choice) => openModel(choice.credentialId, choice.modelId, null)
+                  : undefined
+              }
               panel={connectionAt === "approval" ? panelFor(true) : null}
             />
           ) : null}
@@ -433,11 +463,23 @@ export function ModelSettingsOverlay({
               defaultLabel={
                 mainSeesImages ? t`Same as main model` : t`Choose a model that can see the screen`
               }
-              providers={providers}
+              providers={canDo("modelConnections") ? providers : []}
               providerLabel={providerLabel}
-              onConnect={(next, intent) => openConnection(next, intent, null, "computer")}
-              onManage={(_id, credentialId) => openProvider(credentialId)}
-              onManageModel={(choice) => openModel(choice.credentialId, choice.modelId, null)}
+              onConnect={
+                canDo("modelConnections")
+                  ? (next, intent) => openConnection(next, intent, null, "computer")
+                  : undefined
+              }
+              onManage={
+                canDo("modelConnections")
+                  ? (_id, credentialId) => openProvider(credentialId)
+                  : undefined
+              }
+              onManageModel={
+                canDo("modelConnections")
+                  ? (choice) => openModel(choice.credentialId, choice.modelId, null)
+                  : undefined
+              }
               panel={connectionAt === "computer" ? panelFor(true) : null}
             />
           ) : null}
@@ -449,7 +491,7 @@ export function ModelSettingsOverlay({
               connectionIds={credentials.map((credential) => credential.id)}
             />
           )}
-          {scope === "space" || firstConnection ? null : (
+          {!canDo("modelConnections") || scope === "space" || firstConnection ? null : (
             <ProvidersSection
               credentials={credentials}
               providers={allProviders}

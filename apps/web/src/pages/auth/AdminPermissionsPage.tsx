@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AccessProfile, Permission, PermissionTier } from "@rakazo/contracts";
-import { permissionPolicy } from "@rakazo/contracts";
+import { permissionPolicy, permits } from "@rakazo/contracts";
 import {
   Button,
   buttonVariants,
@@ -202,6 +202,7 @@ function PermissionEditor({
   const queries = useSpaceQueries();
   const [draft, setDraft] = useState(profile);
   const groups = usePermissionGroups();
+  const [preview, setPreview] = useState(spaces[0]?.id ?? "");
   const changed = JSON.stringify(draft) !== JSON.stringify(profile);
   const save = useSave({
     save: (input: AccessProfile, rpc) => rpc.permissions.save({ userId, profile: input, revision }),
@@ -212,12 +213,34 @@ function PermissionEditor({
   const superUser = { value: "super", label: t`Super User` } as const;
   const owner = { value: "owner", label: t`Owner` } as const;
   const roles = canGrantOwner ? [standard, superUser, owner] : [standard, superUser];
-  const tiers = [
-    { value: "inherit", label: t`Inherit` },
-    { value: "admin", label: t`Admin` },
-    superUser,
-    standard,
-  ] as const;
+  function choices(permission: Permission) {
+    const policy = permissionPolicy[permission];
+    const label =
+      policy === "space"
+        ? t`Managed Spaces`
+        : policy === "personal"
+          ? t`Own resources only`
+          : policy === "admin"
+            ? t`Admin`
+            : t`Enabled`;
+    return [
+      { value: "inherit", label: t`Inherit` },
+      { value: "disabled", label: t`Disabled` },
+      { value: policy === "admin" ? "admin" : "super", label },
+    ] as const;
+  }
+  function tierFor(permission: Permission): PermissionTier | "inherit" {
+    const value = draft.tiers[permission];
+    if (!value) return "inherit";
+    const policy = permissionPolicy[permission];
+    if (
+      value === "disabled" ||
+      (value === "standard" && policy !== "standard") ||
+      (policy === "admin" && value !== "admin")
+    )
+      return "disabled";
+    return policy === "admin" ? "admin" : "super";
+  }
 
   function setTier(permission: Permission, tier: PermissionTier | "inherit") {
     setDraft((current) => {
@@ -289,6 +312,26 @@ function PermissionEditor({
               the Spaces selected above.
             </Trans>
           </p>
+          {spaces.length > 0 && (
+            <SettingsGroup title={t`Preview role permissions`}>
+              <SettingsRow
+                label={t`Space`}
+                labelFor="preview-space"
+                description={t`Includes unsaved edits. Ownership and provider checks still apply.`}
+                control={
+                  <OptionSelect
+                    id="preview-space"
+                    value={preview}
+                    options={spaces.map((s) => ({
+                      value: s.id,
+                      label: `${s.organization} / ${s.name}`,
+                    }))}
+                    onValueChange={setPreview}
+                  />
+                }
+              />
+            </SettingsGroup>
+          )}
           {groups.map(({ title, permissions }) => (
             <SettingsGroup key={title} title={title}>
               {permissions.map(([permission, label]) => {
@@ -298,29 +341,29 @@ function PermissionEditor({
                   <SettingsRow
                     key={permission}
                     label={label}
-                    labelFor={policy === "owner" || policy === "standard" ? undefined : id}
+                    labelFor={policy === "owner" ? undefined : id}
                     description={
-                      policy === "space"
-                        ? t`Managed Spaces`
-                        : policy === "admin"
-                          ? t`Requires Admin for this permission`
-                          : undefined
+                      policy === "owner"
+                        ? undefined
+                        : !permits(draft, preview, permission)
+                          ? t`Blocked`
+                          : policy === "personal"
+                            ? t`Own resources only`
+                            : policy === "space"
+                              ? t`Allowed in this Space`
+                              : t`Allowed`
                     }
                     control={
                       policy === "owner" ? (
                         <span className="text-body-sm text-muted-foreground">
                           <Trans>Owner only</Trans>
                         </span>
-                      ) : policy === "standard" ? (
-                        <span className="text-body-sm text-muted-foreground">
-                          <Trans>All staff</Trans>
-                        </span>
                       ) : (
                         <OptionSelect
                           id={id}
                           className="min-w-32"
-                          value={draft.tiers[permission] ?? "inherit"}
-                          options={tiers}
+                          value={tierFor(permission)}
+                          options={choices(permission)}
                           disabled={save.pending}
                           onValueChange={(tier) => setTier(permission, tier)}
                         />

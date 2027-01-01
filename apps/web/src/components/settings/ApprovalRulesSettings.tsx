@@ -33,6 +33,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useGrants } from "../../lib/query/grants";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
@@ -58,6 +59,7 @@ export function ApprovalRulesSettings({
   const queryClient = useQueryClient();
   const input = { scope };
   const rulesQuery = useQuery(queries.approvalRules.list.queryOptions({ input }));
+  const canDo = useGrants();
   const autoReviewQuery = useQuery(queries.autoReview.get.queryOptions({ input }));
   const rules = rulesQuery.data ?? [];
   const autoReview = autoReviewQuery.data ?? null;
@@ -152,16 +154,18 @@ export function ApprovalRulesSettings({
                 if (next && next !== autoReview?.mode)
                   change.run({ kind: "mode", mode: next as ApprovalMode });
               }}
-              disabled={loading || saving || !autoReview}
+              disabled={!canDo("approvalRules") || loading || saving || !autoReview}
               spacing={1}
               variant="segmented"
               size="sm"
             >
-              {modes.map(({ mode, label }) => (
-                <ToggleGroupItem key={mode} value={mode}>
-                  {label}
-                </ToggleGroupItem>
-              ))}
+              {modes
+                .filter((item) => canDo("approvalBypass") || item.mode === "ask")
+                .map(({ mode, label }) => (
+                  <ToggleGroupItem key={mode} value={mode}>
+                    {label}
+                  </ToggleGroupItem>
+                ))}
             </ToggleGroup>
           }
         >
@@ -171,7 +175,9 @@ export function ApprovalRulesSettings({
         </SettingsRow>
       </SettingsGroup>
       {/* Spending is the person's own across every Space, so it is set with the account's approvals. */}
-      {scope === "account" && showSpendingLimit ? <SpendingLimitSettings /> : null}
+      {canDo("spending") && scope === "account" && showSpendingLimit ? (
+        <SpendingLimitSettings />
+      ) : null}
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <SectionHeading variant="heading">
@@ -179,7 +185,7 @@ export function ApprovalRulesSettings({
           </SectionHeading>
           <AddRulePicker
             choices={approvalRuleChoices(rules)}
-            disabled={loading || Boolean(loadFailed) || saving}
+            disabled={!canDo("approvalRules") || loading || Boolean(loadFailed) || saving}
             // An app or tool that already has a rule is not offered, so a pick always adds one.
             onPick={({ matchKind, matchValue }) =>
               change.run({
@@ -209,7 +215,7 @@ export function ApprovalRulesSettings({
                       control={
                         <RuleControls
                           rule={rule}
-                          disabled={saving}
+                          disabled={saving || !canDo("approvalRules")}
                           onEffect={(effect) =>
                             change.run({ kind: "rule", rule: { ...rule, effect } })
                           }
@@ -313,7 +319,10 @@ function RuleControls({
 }) {
   const { t } = useLingui();
   const label = approvalRuleLabel(rule);
-  const effects = approvalRuleEffectChoices(rule);
+  const canDo = useGrants();
+  const effects = approvalRuleEffectChoices(rule).filter(
+    (effect) => effect !== "always_allow" || canDo("approvalBypass"),
+  );
   const options: Record<ActionApprovalRule["effect"], string> = {
     always_allow: t`Allow`,
     require_approval: t`Ask`,

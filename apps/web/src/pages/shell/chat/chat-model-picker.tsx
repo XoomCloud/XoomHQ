@@ -26,6 +26,7 @@ import type { ReactNode } from "react";
 import { useId, useMemo, useState } from "react";
 import { ModelMarkIcon } from "../../../components/models/ModelMarkIcon";
 import { TextOnlyMark } from "../../../components/models/TextOnlyMark";
+import { useGrants } from "../../../lib/query/grants";
 
 /**
  * A bot's model as one settings row, or as a small button in the message box (`compact`): either
@@ -75,6 +76,7 @@ export function ChatModelPicker({
   /** The compact button's shortcuts, in `aria-keyshortcuts` form. */
   keyShortcuts?: string;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const imagesHintId = useId();
   const [openState, setOpen] = useState(false);
@@ -225,7 +227,7 @@ export function ChatModelPicker({
                   ) : null}
                 </CommandGroup>
               ))}
-              {onConnect ? (
+              {canDo("modelConnections") && onConnect ? (
                 <CommandGroup>
                   <CommandItem
                     value="connect-a-model"

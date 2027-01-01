@@ -6,6 +6,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { errorText } from "../../lib/api/user-error";
 import { captureSessionScope } from "../../lib/api/verified-scope";
+import { useGrants } from "../../lib/query/grants";
 import { useSave } from "../../lib/query/query";
 import type {
   AddCustomOption,
@@ -39,6 +40,7 @@ export function useCustomSourceForm({
   /** The organization the member may add an MCP server for, as its owner or an admin. */
   organizationName: string | null;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const [gitUrl, setGitUrl] = useState("");
   const [sourceKind, setSourceKind] = useState<SourceKind | null>(null);
@@ -72,6 +74,21 @@ export function useCustomSourceForm({
         sourceAuth === "header"
           ? { type: "header", name: authHeader.trim() }
           : { type: sourceAuth === "bearer" ? "bearer" : "none" };
+      if (kind === "mcp" && owner !== "organization" && !canDo("customApps")) {
+        const secret = credential.trim();
+        const created = await send("mcp/servers/createForBots", {
+          config: {
+            ...customMcpServerInput(displayName, url),
+            ...(sourceAuth === "bearer" && secret ? { secret } : {}),
+            ...(sourceAuth === "header" && secret
+              ? { headers: { [authHeader.trim()]: secret } }
+              : {}),
+          },
+          botIds: [],
+        });
+        closeAfterAdding();
+        return sourceAuth === "oauth" ? { serverId: created.id, focused } : null;
+      }
       if (kind === "mcp" && owner === "organization" && organizationName) {
         const secret = credential.trim();
         const created = await send("mcp/servers/createForOrganization", {

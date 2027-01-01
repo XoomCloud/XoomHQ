@@ -19,6 +19,7 @@ import { ChevronLeft, X } from "lucide-react";
 import { useId, useState } from "react";
 import { useIdentityConfirmation } from "../../components/account/ConfirmIdentityDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { useGrants } from "../../lib/query/grants";
 import { useSpaceQueries } from "../../lib/query/query";
 import type { RoutineDraftState } from "../../lib/routines/routine-draft";
 import {
@@ -37,6 +38,7 @@ import {
   MessageTriggerCard,
   WatchTriggerCard,
 } from "./routine-editor/trigger-cards";
+import { canManageRoutine } from "./routine-permissions";
 
 export function RoutineEditor({
   bot,
@@ -87,6 +89,7 @@ export function RoutineEditor({
   onRevealWebhook: () => Promise<void>;
   onHideWebhook: () => void;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const fieldId = useId();
   // Going back or closing with unsaved edits asks first; a clean editor leaves at once.
@@ -123,9 +126,10 @@ export function RoutineEditor({
     Boolean(draft.messageProvider) ||
     Boolean(draft.emailSenders) ||
     Boolean(draft.watch);
-  const canTest = Boolean(editing) && !saving && !running;
+  const manage = canManageRoutine(editing, canDo);
+  const canTest = manage && Boolean(editing) && !saving && !running;
   // Only the owner changes another member's routine; anyone may still turn it on or off.
-  const readOnly = editing?.editable === false;
+  const readOnly = !manage || editing?.editable === false;
   const draftCrons = draft.schedules.map(cronFromPreset);
   const needsOneShotArm = editing != null && routineNeedsOneShotArm(editing, draftCrons);
   const repeats = routineCanEnd(
@@ -171,7 +175,7 @@ export function RoutineEditor({
             id={`${fieldId}-active`}
             checked={draft.active}
             // Arming a one-time routine sets when it runs, which only its owner decides.
-            disabled={readOnly && (saving || needsOneShotArm)}
+            disabled={!manage || (readOnly && (saving || needsOneShotArm))}
             onCheckedChange={(active) =>
               readOnly ? onSetActive(active) : onChange({ ...draft, active })
             }
@@ -181,7 +185,7 @@ export function RoutineEditor({
         <div className="flex items-center gap-2">
           {/* A draft is discarded by going back; only a saved routine can be deleted. */}
           {editing ? (
-            <Button variant="secondary" disabled={saving || running} onClick={onDelete}>
+            <Button variant="secondary" disabled={!manage || saving || running} onClick={onDelete}>
               <Trans>Delete</Trans>
             </Button>
           ) : null}
@@ -230,7 +234,7 @@ export function RoutineEditor({
               draft={draft}
               onChange={onChange}
               fieldId={fieldId}
-              computerOffered={editing?.useComputer !== undefined}
+              computerOffered={canDo("routineTriggers") && editing?.useComputer !== undefined}
             />
           </div>
 
@@ -374,7 +378,7 @@ export function RoutineEditor({
       <div className="mt-5">
         {readOnly ? (
           // A one-time routine is set up from chat, so it has no copy here.
-          isOneShotRoutineCrons(editing.crons) ? null : (
+          !editing || !canDo("personalRoutines") || isOneShotRoutineCrons(editing.crons) ? null : (
             <Button variant="secondary" disabled={saving || running} onClick={onCopy}>
               <Trans>Make a copy</Trans>
             </Button>

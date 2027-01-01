@@ -55,7 +55,10 @@ test("an admin can retry a failed access check on server defaults", async ({ pag
   await expect(retry).toBeEnabled();
   await expect(page).toHaveURL(/\/admin\/defaults$/);
   online = true;
+  const verified = page.waitForResponse("**/rpc/me");
   await retry.click();
+  expect((await verified).ok()).toBe(true);
   await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Server defaults" })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/defaults$/);
 });

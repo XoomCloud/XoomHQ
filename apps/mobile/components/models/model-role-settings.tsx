@@ -50,6 +50,7 @@ import {
   useResolvedAppearance,
   useThemedStyles,
 } from "../../lib/native/native";
+import { useGrants } from "../../lib/query/grants";
 import { rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { NativeSymbol } from "../native/native-symbol";
@@ -112,6 +113,7 @@ export function ModelRoleSettings({
   /** The main model's first slot is the space default, which other settings read. */
   onChanged?: () => void;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const styles = useThemedStyles(createStyles);
   const apiBase = currentApiBase();
@@ -497,10 +499,14 @@ export function ModelRoleSettings({
           ...thinkingMenu,
           ...(index > hiddenPrimaryCount ? [{ id: "moveUp", title: t`Move up` }] : []),
           ...(index < rows.length - 1 ? [{ id: "moveDown", title: t`Move down` }] : []),
-          ...(connection && modelSettingsEditable(connection, entryFor(choice), choice.modelId)
+          ...(canDo("modelConnections") &&
+          connection &&
+          modelSettingsEditable(connection, entryFor(choice), choice.modelId)
             ? [{ id: "manageModel", title: t`Manage model` }]
             : []),
-          ...(connection ? [{ id: "manage", title: t`Manage provider` }] : []),
+          ...(canDo("modelConnections") && connection
+            ? [{ id: "manage", title: t`Manage provider` }]
+            : []),
           { id: "remove", title: t`Remove`, attributes: { destructive: true } },
         ];
         const accessibilityActions = actions.flatMap((action) =>

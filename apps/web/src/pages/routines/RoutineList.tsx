@@ -12,7 +12,9 @@ import { cronLabels } from "@rakazo/i18n/cron";
 import { Button, Empty, EmptyHeader, EmptyMedia, EmptyTitle, Switch } from "@rakazo/ui-web";
 import type { LucideIcon } from "lucide-react";
 import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus, Repeat } from "lucide-react";
+import { useGrants } from "../../lib/query/grants";
 import { OwnerLabel } from "./routine-editor/access-note";
+import { canManageRoutine } from "./routine-permissions";
 
 export function routineTriggerSummary(
   routine: Routine,
@@ -89,6 +91,7 @@ export function RoutineList({
   /** Turns a routine on or off from its row. */
   onToggle: (routine: Routine, active: boolean) => void;
 }) {
+  const canDo = useGrants();
   // An empty list is only "no routines" once the bot's routines have loaded. Until then, or
   // when that read fails, the plain list still offers Create routine.
   if (preview) {
@@ -98,6 +101,7 @@ export function RoutineList({
         <button
           type="button"
           data-testid="routine-create-button"
+          disabled={!canDo("personalRoutines")}
           onClick={onCreate}
           className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl bg-muted/50 px-4 text-start text-body text-foreground hover:bg-muted"
         >
@@ -134,7 +138,12 @@ export function RoutineList({
             <Trans>No routines yet</Trans>
           </EmptyTitle>
         </EmptyHeader>
-        <Button variant="outline" data-testid="routine-create-button" onClick={onCreate}>
+        <Button
+          variant="outline"
+          data-testid="routine-create-button"
+          disabled={!canDo("personalRoutines")}
+          onClick={onCreate}
+        >
           <Plus />
           <Trans>Create routine</Trans>
         </Button>
@@ -156,6 +165,7 @@ export function RoutineList({
       <button
         type="button"
         data-testid="routine-create-button"
+        disabled={!canDo("personalRoutines")}
         onClick={onCreate}
         className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start text-body-lg text-muted-foreground hover:bg-accent hover:text-foreground"
       >
@@ -182,6 +192,7 @@ function RoutineListRow({
   onToggle: (active: boolean) => void;
 }) {
   const { t, i18n } = useLingui();
+  const canDo = useGrants();
   const scheduleLabels = cronLabels(i18n.locale);
   const TriggerIcon = routineTriggerIcon(routine);
   return (
@@ -225,7 +236,7 @@ function RoutineListRow({
       ) : null}
       <Switch
         checked={routine.active}
-        disabled={finishedOneShot(routine)}
+        disabled={finishedOneShot(routine) || !canManageRoutine(routine, canDo)}
         aria-label={t`Turn ${routine.name} on or off`}
         onCheckedChange={onToggle}
       />

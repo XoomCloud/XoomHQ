@@ -19,6 +19,7 @@ import { mobileTokens } from "../../lib/appearance/appearance";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { native, useResolvedAppearance, useThemedStyles } from "../../lib/native/native";
 import { useScreenHeader } from "../../lib/navigation/screen-header";
+import { useGrants } from "../../lib/query/grants";
 import { queryClient, targetRpcQuery, useSave } from "../../lib/query/query";
 import { settingsTarget } from "../../lib/query/settings-target";
 
@@ -38,6 +39,7 @@ export default function ApprovalRules() {
   const colorScheme = useResolvedAppearance();
   const sideInsets = useSideInsets();
   const styles = useThemedStyles(createStyles);
+  const canDo = useGrants();
   const rulesRead = targetRpcQuery(target, "approvalRules/list", { scope });
   const rulesQuery = useQuery(rulesRead, queryClient);
   const modeQuery = useQuery(targetRpcQuery(target, "autoReview/get", { scope }), queryClient);
@@ -101,7 +103,7 @@ export default function ApprovalRules() {
   const pending = change.pending;
   const error = change.error ? errorText(change.error, t`Could not save that preference`) : null;
 
-  const canAdd = rules !== null && !loadError;
+  const canAdd = canDo("approvalRules") && rules !== null && !loadError;
   useScreenHeader({
     action: canAdd
       ? {
@@ -153,7 +155,10 @@ export default function ApprovalRules() {
               ?.filter((rule) => rule.effect === effect)
               .map((rule) => {
                 const title = approvalRuleLabel(rule);
-                const effects = approvalRuleEffectChoices(rule);
+                const effects = approvalRuleEffectChoices(rule).filter(
+                  (effect) => effect !== "always_allow" || canDo("approvalBypass"),
+                );
+                if (!canDo("approvalRules")) return <SettingsRow key={rule.id} title={title} />;
                 return (
                   <MenuView
                     key={rule.id}

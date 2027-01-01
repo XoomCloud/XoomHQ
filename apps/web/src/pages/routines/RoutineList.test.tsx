@@ -6,6 +6,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Grants } from "../../lib/query/grants";
 import { RoutineList, routineTriggerSummary } from "./RoutineList";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -69,6 +70,35 @@ async function render(props: Partial<ComponentProps<typeof RoutineList>>) {
   });
   return handlers;
 }
+
+it("keeps personal schedules available without toggling a teammate or webhook", async () => {
+  const onToggle = vi.fn();
+  await act(async () =>
+    root.render(
+      <Grants.Provider value={["personalRoutines"]}>
+        <RoutineList
+          routines={[
+            { ...routine(1), editable: true },
+            { ...routine(2), editable: false },
+            { ...routine(3), editable: true, webhookEnabled: true },
+          ]}
+          loaded
+          onCreate={vi.fn()}
+          onEdit={vi.fn()}
+          onStop={vi.fn()}
+          onToggle={onToggle}
+        />
+      </Grants.Provider>,
+    ),
+  );
+  const toggles = container.querySelectorAll<HTMLElement>('[role="switch"]');
+  expect(toggles.length).toBe(3);
+  await act(async () => {
+    for (const toggle of toggles) toggle.click();
+  });
+  expect(onToggle).toHaveBeenCalledTimes(1);
+  expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ id: "routine-1" }), false);
+});
 
 it("turns a routine off from its row's switch", async () => {
   const first = routine(1);

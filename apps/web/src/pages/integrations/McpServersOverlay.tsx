@@ -38,6 +38,7 @@ import {
 } from "../../components/integrations/space-availability";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL } from "../../lib/integrations/mcp-connect";
 import { desktopBridge } from "../../lib/platform/desktop";
+import { useGrants } from "../../lib/query/grants";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { useBoundSpaceId, useSpaceRpc } from "../../lib/query/space-rpc";
 import type { ErrorDetails } from "../../lib/query/user-error";
@@ -94,6 +95,7 @@ export function McpServersOverlay({
   const rpc = useSpaceRpc();
   const boundSpaceId = useBoundSpaceId();
   const queries = useSpaceQueries();
+  const canDo = useGrants();
   const queryClient = useQueryClient();
   const serversOptions = queries.mcp.servers.list.queryOptions();
   const serversQuery = useQuery({
@@ -124,7 +126,8 @@ export function McpServersOverlay({
     boundSpaceId === undefined
       ? organizations.find((candidate) => candidate.id === activeOrganizationId)
       : organizationOfSpace(organizations, boundSpaceId ?? me?.spaceId);
-  const organizationName = connectionSharingOrganization(organization);
+  const organizationName = canDo("customApps") ? connectionSharingOrganization(organization) : null;
+  const mayAdd = canDo("personalMcp") && canDo("appGrants");
   const bots = useMemo(
     () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
     [botsQuery.data],
@@ -376,7 +379,9 @@ export function McpServersOverlay({
 
   // A save refreshes the list before it resets the form, so the form waits for the reset.
   const formOpen =
-    saving || adding || editing !== null || (serversQuery.isSuccess && servers.length === 0);
+    saving ||
+    editing !== null ||
+    (mayAdd && (adding || (serversQuery.isSuccess && servers.length === 0)));
 
   function renderServer(server: McpServer) {
     const oauth =
@@ -389,7 +394,8 @@ export function McpServersOverlay({
     const pending = oauthPending === server.id;
     const testing = testingIds.has(server.id);
     const working = server.health.status === "ok" && !testing;
-    const canManage = manageable(server);
+    const canManage =
+      manageable(server) && canDo("personalMcp") && (!server.organization || canDo("customApps"));
     return (
       <li
         key={server.id}
@@ -429,7 +435,7 @@ export function McpServersOverlay({
               <AgentAccessControl
                 bots={bots}
                 access={accessOf(server)}
-                disabled={!assignmentsReady || agentsSave.pending}
+                disabled={!canDo("appGrants") || !assignmentsReady || agentsSave.pending}
                 onChange={(access) => setServerAgents(server, access)}
               />
             )}
@@ -501,7 +507,7 @@ export function McpServersOverlay({
             <Trans>MCP servers</Trans>
           </DialogTitle>
           <div className="flex items-center gap-1">
-            {formOpen ? null : (
+            {formOpen || !mayAdd ? null : (
               <Button type="button" size="sm" onClick={() => setAdding(true)}>
                 <Plus />
                 <Trans>Add server</Trans>

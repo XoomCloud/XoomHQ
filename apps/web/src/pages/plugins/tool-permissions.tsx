@@ -10,6 +10,7 @@ import {
 } from "@rakazo/core";
 import { Disclosure, OptionSelect, SectionHeading } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
+import { useGrants } from "../../lib/query/grants";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorCode, errorText } from "../../lib/query/user-error";
 
@@ -32,7 +33,13 @@ export function ToolPermissions({ tools, slug }: { tools: AppPermissionTool[]; s
     },
   });
   const loadError = permissions.error;
-  const disabled = !snapshot || permissions.isFetching || Boolean(loadError) || change.pending;
+  const canDo = useGrants();
+  const disabled =
+    !canDo("approvalRules") ||
+    !snapshot ||
+    permissions.isFetching ||
+    Boolean(loadError) ||
+    change.pending;
   const mode = snapshot?.mode;
   const labels = {
     default: t`Default`,
@@ -43,7 +50,7 @@ export function ToolPermissions({ tools, slug }: { tools: AppPermissionTool[]; s
   const options = appToolPermissionChoices(mode).map(({ permission, disabled }) => ({
     value: permission,
     label: labels[permission],
-    disabled,
+    disabled: disabled || (permission === "always_allow" && !canDo("approvalBypass")),
   }));
   const { reads, other } = groupAppPermissionTools(tools);
   const groups = [

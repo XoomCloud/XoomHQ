@@ -43,6 +43,7 @@ import type {
 import { PluginDetail, pluginSelection } from "../../components/integrations/plugin-marketplace";
 import { reachesOtherSpaces, useOwnSpaces } from "../../components/integrations/space-availability";
 import { connectMcpOauth } from "../../lib/integrations/mcp-connect";
+import { useGrants } from "../../lib/query/grants";
 import { rpc } from "../../lib/query/rpc";
 import { useBoundSpaceId } from "../../lib/query/space-rpc";
 import { errorCode, errorText } from "../../lib/query/user-error";
@@ -79,6 +80,7 @@ export function PluginsOverlay({
   onOpenMessaging?: () => void;
   activeBotId?: string;
 }) {
+  const canDo = useGrants();
   const { t } = useLingui();
   const [confirmingSource, setConfirmingSource] = useState<string | null>(null);
   const boundSpaceId = useBoundSpaceId();
@@ -299,8 +301,22 @@ export function PluginsOverlay({
     let savedForOauth = false;
     try {
       // OAuth is the MCP server itself signing in, so it is saved first and then authorized.
-      if (sourceKind === "mcp" && authType === "oauth") {
-        const server = await rpc.mcp.servers.create(customMcpServerInput(name, sourceUrl));
+      if (sourceKind === "mcp" && (authType === "oauth" || !canDo("customApps"))) {
+        const config = customMcpServerInput(name, sourceUrl);
+        const server = canDo("customApps")
+          ? await rpc.mcp.servers.create(config)
+          : await rpc.mcp.servers.createForBots({
+              config: {
+                ...config,
+                ...(authType === "bearer" && credential.trim()
+                  ? { secret: credential.trim() }
+                  : {}),
+                ...(authType === "header" && credential.trim()
+                  ? { headers: { [authName.trim()]: credential.trim() } }
+                  : {}),
+              },
+              botIds: [],
+            });
         savedForOauth = true;
         if (action !== sourceAction.current) {
           await refresh().catch(() => undefined);
@@ -312,6 +328,7 @@ export function PluginsOverlay({
         setView("manage");
         await refresh().catch(() => undefined);
         if (action !== sourceAction.current) return;
+        if (authType !== "oauth") return;
         const result = await connectMcpOauth(server.id);
         await refresh().catch(() => undefined);
         if (action !== sourceAction.current) return;
