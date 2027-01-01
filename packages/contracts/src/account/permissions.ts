@@ -119,7 +119,7 @@ export const permissionPolicy = {
   approvedApps: "space",
   personalMcp: "standard",
   customApps: "admin",
-  appGrants: "space",
+  appGrants: "personal",
   skills: "space",
   publishPlugins: "owner",
   vault: "admin",
@@ -133,7 +133,7 @@ export const permissionPolicy = {
   computers: "space",
   deviceAccess: "admin",
   computerProvider: "owner",
-  approvalRules: "space",
+  approvalRules: "personal",
   approvalBypass: "owner",
   routineEdit: "space",
   routineTriggers: "owner",
@@ -144,13 +144,18 @@ export const permissionPolicy = {
   spending: "owner",
   usage: "space",
   adminSettings: "owner",
-} as const satisfies Record<Permission, "standard" | "space" | "super" | "admin" | "owner">;
+} as const satisfies Record<
+  Permission,
+  "personal" | "standard" | "space" | "super" | "admin" | "owner"
+>;
 
 export function permits(profile: AccessProfile, spaceId: string, permission: Permission): boolean {
   if (profile.role === "owner") return false;
   const policy = permissionPolicy[permission];
   const tier = profile.tiers[permission] ?? profile.role;
   if (policy === "standard") return true;
+  // Preserve explicit restrictions recorded before personal self-service.
+  if (policy === "personal") return profile.tiers[permission] !== "standard";
   if (policy === "owner" || tier === "standard") return false;
   if (policy === "space") return profile.managedSpaceIds.includes(spaceId);
   if (policy === "admin") return tier === "admin";

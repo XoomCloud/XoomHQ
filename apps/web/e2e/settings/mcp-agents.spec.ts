@@ -33,7 +33,7 @@ const server: McpServer = {
   updatedAt: "2026-10-30T00:00:00.000Z",
 };
 
-test("a server the user adds reaches every bot until they pick some", async ({
+test("a server starts with no bots and allows explicitly selecting all or some", async ({
   page,
 }, testInfo) => {
   await signup(page, `mcp-agents-${Date.now()}@rakazo.test`, "password12", "MCP agents");
@@ -81,6 +81,12 @@ test("a server the user adds reaches every bot until they pick some", async ({
   await openIntegrationsAdd(page, "Manage MCP servers");
   await page.getByLabel("Server name").fill("Search Console");
   await page.getByLabel("Server URL").fill(server.endpoint!);
+  const picker = page.getByTestId("agent-access");
+  await expect(picker).toContainText("No bots");
+  await picker.getByRole("button").click();
+  await page.getByRole("menuitemcheckbox", { name: "All bots", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(picker).toContainText("All bots");
   await captureScreenshot(page, testInfo, "mcp-agents-add");
   await page.getByRole("button", { name: "Add server", exact: true }).click();
   const access = page.getByTestId("mcp-server").getByTestId("agent-access");

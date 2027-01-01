@@ -218,8 +218,13 @@ test("adds an MCP server with a pre-registered OAuth client", async ({ page }, t
       body: JSON.stringify({ json: servers }),
     });
   });
-  await page.context().route("**/rpc/mcp/servers/create", async (route) => {
-    const { json } = route.request().postDataJSON() as { json: Record<string, unknown> };
+  await page.context().route("**/rpc/mcp/servers/createForBots", async (route) => {
+    const {
+      json: { config: json, botIds },
+    } = route.request().postDataJSON() as {
+      json: { config: Record<string, unknown>; botIds: string[] };
+    };
+    expect(botIds).toEqual([]);
     expect(json).toMatchObject({
       transport: "streamable_http",
       endpoint: "https://gmailmcp.example.test/mcp/v1",
