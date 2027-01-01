@@ -12,8 +12,12 @@ import {
 import type { Actor } from "@rakazo/contracts";
 import { isDeletableMemoryDocument } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
-import { IsolationError } from "@rakazo/db";
-import { canManageSharedSpaceSettings } from "../auth/permissions.js";
+import { IsolationError, runAsSystem } from "@rakazo/db";
+import {
+  assertPermissions,
+  canManageSharedSpaceSettings,
+  permissionsEnabled,
+} from "../auth/permissions.js";
 import {
   disconnectMemoryProvider,
   persistMemoryProviderConfig,
@@ -25,6 +29,26 @@ import type { RouterContext } from "./context.js";
 
 export function memoryRoutes(ctx: RouterContext) {
   const { deps, repos, taughtSkills, agentSkills, authed } = ctx;
+  // Markdown notes, including user-scoped MEMORY.md, are read by the entire Space.
+  async function authorizeNotes(actor: Actor) {
+    if (!permissionsEnabled(deps)) return;
+    const privateSpace = await runAsSystem(
+      "check all members before treating Space notes as personal",
+      () =>
+        deps.prisma.space.findFirst({
+          where: {
+            id: actor.spaceId,
+            createdByUserId: actor.userId,
+            memberships: {
+              some: { userId: actor.userId },
+              none: { userId: { not: actor.userId } },
+            },
+          },
+          select: { id: true },
+        }),
+    );
+    await assertPermissions(deps, actor, [privateSpace ? "personalMemory" : "memory"]);
+  }
   const providerDeps = {
     ...deps,
     canManageSharedSpace: (actor: Actor) => canManageSharedSpaceSettings(deps, actor),
@@ -68,6 +92,7 @@ export function memoryRoutes(ctx: RouterContext) {
         return buildAgentMemoryPrompt(documents).plan;
       }),
       update: authed.memory.update.handler(async ({ context, input }) => {
+        await authorizeNotes(context.actor);
         const doc = await deps.prisma.memoryDocument.findFirst({
           where: {
             id: input.documentId,
@@ -109,6 +134,7 @@ export function memoryRoutes(ctx: RouterContext) {
         };
       }),
       remove: authed.memory.remove.handler(async ({ context, input }) => {
+        await authorizeNotes(context.actor);
         const doc = await deps.prisma.memoryDocument.findFirst({
           where: {
             id: input.documentId,
